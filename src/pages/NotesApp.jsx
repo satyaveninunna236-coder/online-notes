@@ -1,12 +1,12 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useRef, useEffect, useCallback } from 'react';
 import { useNotesDb } from '../hooks/useNotesDb';
 import Sidebar from '../components/notes/Sidebar';
 import FormattingToolbar from '../components/notes/FormattingToolbar';
 import ImagesGrid from '../components/notes/ImagesGrid';
 import TextEditor from '../components/notes/TextEditor';
-import CommandPalette from '../components/CommandPalette';
+import SeoHead from '../components/SeoHead';
 import { splitNoteContent } from '../lib/noteContent';
-import { Lock, Unlock, ShieldOff, X, FileText, Plus } from 'lucide-react';
+import { Lock, Unlock, X, FileText, Plus } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +18,10 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog";
 
+const CommandPalette = lazy(() => import('../components/CommandPalette'));
+
+const EDITOR_FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Lato:wght@400;700&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap';
 
 const AppleNotes = () => {
   // Add cursor position state
@@ -34,8 +38,6 @@ const AppleNotes = () => {
     setDarkMode
   } = useNotesDb();
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(280);
-  const [isResizing, setIsResizing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -52,6 +54,13 @@ const AppleNotes = () => {
 
   useEffect(() => {
     setHydrated(true);
+    if (!document.getElementById('scribyx-editor-fonts')) {
+      const link = document.createElement('link');
+      link.id = 'scribyx-editor-fonts';
+      link.rel = 'stylesheet';
+      link.href = EDITOR_FONTS_HREF;
+      document.head.appendChild(link);
+    }
   }, []);
 
   const showToast = useCallback((message) => {
@@ -82,31 +91,7 @@ const AppleNotes = () => {
     }
   }, [notes, isMigrating, activeNote, setActiveNote]);
 
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      if (!isResizing) return;
-      const newWidth = e.clientX;
-      if (newWidth >= 200 && newWidth <= 500) {
-        setSidebarWidth(newWidth);
-      }
-    };
-
-    const handleMouseUp = () => {
-      setIsResizing(false);
-    };
-
-    if (isResizing) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-    }
-
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [isResizing]);
-
-  const addNote = (customTitle) => {
+  const addNote = useCallback((customTitle) => {
     setSearchQuery('');
     const titleText = typeof customTitle === 'string' && customTitle.trim() ? customTitle.trim() : 'New Note';
     const bodyHtml = titleText !== 'New Note' ? `<h1>${titleText}</h1><p></p>` : '';
@@ -127,7 +112,7 @@ const AppleNotes = () => {
     };
     setActiveNote(newNote.id);
     dbAddNote(newNote);
-  };
+  }, [darkMode, dbAddNote, setActiveNote]);
 
   const deleteNote = (id) => {
     const targetId = Number(id);
@@ -164,11 +149,6 @@ const AppleNotes = () => {
     });
   };
 
-
-  const updateNoteFormatting = (updates) => {
-    dbUpdateNote(activeNote, updates);
-  };
-
   const handlePaste = async (e) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -196,33 +176,6 @@ const AppleNotes = () => {
   const filteredNotes = notes.filter(note =>
     note.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
-
-  const formatDate = (date) => {
-    const now = new Date();
-    const noteDate = new Date(date);
-
-    // Get the start of today and the note's day (midnight) for accurate day comparison
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const noteDay = new Date(noteDate.getFullYear(), noteDate.getMonth(), noteDate.getDate());
-
-    // Calculate difference in days
-    const diffTime = today - noteDay;
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) {
-      // Today - show time
-      return noteDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    } else if (diffDays === 1) {
-      // Yesterday
-      return 'Yesterday';
-    } else if (diffDays < 7 && diffDays > 0) {
-      // Within last week - show day name
-      return noteDate.toLocaleDateString('en-US', { weekday: 'long' });
-    } else {
-      // Older - show date
-      return noteDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    }
-  };
 
   useEffect(() => {
     if (currentNote?.passwordProtected) {
@@ -406,6 +359,7 @@ const AppleNotes = () => {
 
   return (
     <div className={`h-screen flex ${darkMode ? 'dark bg-[#1a1a1a] text-white' : 'bg-gray-50 text-gray-900'}`}>
+      <SeoHead routeKey="notes" />
       <div className="flex-1 flex relative overflow-hidden">
         {!isFullscreen && (
           <Sidebar
@@ -438,6 +392,7 @@ const AppleNotes = () => {
         {/* Main Editor Area */}
         <main className={`flex-1 flex flex-col min-w-0 ${darkMode ? 'bg-[#1a1a1a]' : 'bg-gray-50'
           }`}>
+          <h1 className="sr-only">Scribyx Notes Workspace</h1>
           {currentNote ? (
             <>
               {currentNote.passwordProtected ? (
@@ -553,7 +508,12 @@ const AppleNotes = () => {
 
       {/* Password Modal */}
       {passwordPrompt.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="password-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4"
+        >
           <div
             className={`relative w-full max-w-md rounded-3xl shadow-2xl border transition-all duration-300 scale-100 animate-fade-in ${darkMode
               ? 'bg-gray-900 border-gray-700'
@@ -562,6 +522,8 @@ const AppleNotes = () => {
           >
             {/* Close Button */}
             <button
+              type="button"
+              aria-label="Close password modal"
               className={`absolute top-4 right-4 p-2 rounded-full transition-colors ${darkMode
                 ? 'hover:bg-gray-700 text-gray-400'
                 : 'hover:bg-gray-100 text-gray-500'
@@ -584,6 +546,7 @@ const AppleNotes = () => {
             {/* Content */}
             <div className="px-8 pb-8 pt-6">
               <h2
+                id="password-modal-title"
                 className={`text-2xl font-semibold text-center mb-2 ${darkMode ? 'text-white' : 'text-gray-900'
                   }`}
               >
@@ -602,6 +565,7 @@ const AppleNotes = () => {
               {/* Input */}
               <input
                 type="password"
+                aria-label={setPasswordMode ? 'Create note password' : 'Enter note password'}
                 className={`w-full px-4 py-3 rounded-xl border text-center font-medium tracking-wide focus:outline-none focus:ring-2 transition-all ${passwordError
                   ? 'border-red-500 focus:ring-red-500 animate-shake'
                   : 'focus:ring-blue-500'
@@ -696,14 +660,18 @@ const AppleNotes = () => {
       </AlertDialog>
 
       {/* Command Palette */}
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        darkMode={darkMode}
-        notes={notes}
-        onSelectNote={setActiveNote}
-        onNewNote={addNote}
-      />
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            darkMode={darkMode}
+            notes={notes}
+            onSelectNote={setActiveNote}
+            onNewNote={addNote}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

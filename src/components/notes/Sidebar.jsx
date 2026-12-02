@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Search, Sun, Moon, ChevronLeft, Pin } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { htmlToPlainText, splitNoteContent } from '@/lib/noteContent';
@@ -18,7 +18,6 @@ const Sidebar = ({
   setIsMobileSidebarOpen,
   togglePin,
 }) => {
-  const navigate = useNavigate();
   const listRef = useRef(null);
   const itemRefs = useRef({});
   const [indicator, setIndicator] = useState({
@@ -74,7 +73,7 @@ const Sidebar = ({
   };
 
 
-  const updateIndicator = () => {
+  const updateIndicator = useCallback(() => {
     const el = itemRefs.current[activeNote] || itemRefs.current[Number(activeNote)];
     if (!el) {
       setIndicator((prev) => ({ ...prev, visible: false }));
@@ -85,7 +84,7 @@ const Sidebar = ({
       height: el.offsetHeight,
       visible: true,
     });
-  };
+  }, [activeNote]);
 
   useLayoutEffect(() => {
     updateIndicator();
@@ -93,12 +92,12 @@ const Sidebar = ({
     if (el) {
       el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [activeNote, filteredNotes]);
+  }, [activeNote, filteredNotes, updateIndicator]);
 
   useEffect(() => {
     window.addEventListener('resize', updateIndicator);
     return () => window.removeEventListener('resize', updateIndicator);
-  }, [activeNote, filteredNotes]);
+  }, [updateIndicator]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -144,6 +143,8 @@ const Sidebar = ({
           <div className="flex items-center gap-2 min-w-0">
             {isMobileSidebarOpen && (
               <button
+                type="button"
+                aria-label="Close sidebar"
                 onClick={() => setIsMobileSidebarOpen(false)}
                 className={`md:hidden p-1 rounded-lg ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}
               >
@@ -151,8 +152,9 @@ const Sidebar = ({
               </button>
             )}
 
-            <button
-              onClick={() => navigate('/')}
+            <Link
+              to="/"
+              aria-label="Go to Scribyx Notes home page"
               className={`
                 flex items-center justify-center
                 h-10 px-6 rounded-full
@@ -165,7 +167,7 @@ const Sidebar = ({
               `}
             >
               <span>SCRIBYX</span>
-            </button>
+            </Link>
           </div>
 
           <div
@@ -181,6 +183,8 @@ const Sidebar = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
+                  type="button"
+                  aria-label="Create new note"
                   onClick={addNote}
                   className={`
                     flex items-center justify-center
@@ -204,6 +208,8 @@ const Sidebar = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
+                  type="button"
+                  aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
                   onClick={() => setDarkMode(!darkMode)}
                   className={`
                     flex items-center justify-center
@@ -231,10 +237,11 @@ const Sidebar = ({
               : 'bg-gray-50 border border-gray-200 focus-within:border-gray-300'
             }`}
         >
-          <Search size={16} className={darkMode ? 'text-gray-500' : 'text-gray-400'} />
+          <Search size={16} className={darkMode ? 'text-gray-500' : 'text-gray-400'} aria-hidden="true" />
           <input
             ref={searchInputRef}
             type="text"
+            aria-label="Search notes"
             placeholder="Search (⌘ + k)"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -319,19 +326,21 @@ const Sidebar = ({
                           {note.isPinned && (
                             <Pin size={12} className={darkMode ? 'text-blue-400 fill-blue-400' : 'text-blue-500 fill-blue-500'} />
                           )}
-                          <h3
+                          <h2
                             className={`font-medium text-sm truncate ${darkMode ? 'text-white' : 'text-gray-900'
                               }`}
                           >
                             {note.title}
-                          </h3>
+                          </h2>
                         </div>
                         <button
+                          type="button"
+                          aria-label={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             togglePin(note.id);
                           }}
-                          className={`opacity-0 group-hover:opacity-100 transition-colors p-1 rounded ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-white shadow-sm'}`}
+                          className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-colors p-1 rounded ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-white shadow-sm'}`}
                           title={note.isPinned ? 'Unpin note' : 'Pin note'}
                         >
                           <Pin size={14} className={note.isPinned ? 'text-blue-500 fill-current' : (darkMode ? 'text-gray-400' : 'text-gray-500')} />

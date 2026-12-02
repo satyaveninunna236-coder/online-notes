@@ -1,0 +1,23 @@
+# Scribyx Notes
+
+> Scribyx Notes is a free, offline-first online notes and rich text workspace built as a Progressive Web App (PWA) by Anil Sai Nunna. Notes are stored locally in the user's browser using IndexedDB (Dexie.js) with localStorage backup, requiring no account or sign-up to start writing.
+
+## Core Capabilities
+
+- **Rich Text Editor (TipTap)**: Format notes with headings (H1-H4), bold, italic, underline, strikethrough, inline code, bullet and numbered lists, links, 16 font family options, 14 font sizes (11px-48px), text colors, resizable tables, and inline or attached images.
+- **Offline-First Storage & PWA**: Works offline after the initial visit via Workbox service worker caching and browser IndexedDB persistence; installable as a desktop or mobile Progressive Web App.
+- **Voice-to-Text Dictation**: Built-in browser speech recognition (`AudioRecorder`) inserts spoken dictation directly into the active note in supported browsers.
+- **Client-Side Password Locking**: Users can lock individual notes with a password so content is hidden and encoded locally in browser storage until unlocked.
+- **Fast Search & Navigation**: Fuzzy search across notes (`Fuse.js`) and command palette (`Cmd/Ctrl + K`), in-note text highlight matching (`Cmd/Ctrl + F`), pinned notes, fullscreen focus mode (`Cmd/Ctrl + Shift + F` or `F11`), and dark/light themes.
+
+## Key Pages
+
+- [Home](https://scribyx-notes.vercel.app/): Overview of Scribyx Notes, core capabilities, how it works, and answers to frequently asked questions.
+- [Notes Workspace](https://scribyx-notes.vercel.app/notes): Interactive rich text notes workspace for writing, formatting, searching, dictating, and locking notes.
+- [User Guide & Shortcuts](https://scribyx-notes.vercel.app/guide): Step-by-step instructions, keyboard shortcuts, voice dictation notes, and PWA installation guide.
+- [Privacy & Storage](https://scribyx-notes.vercel.app/privacy): Transparent documentation on local IndexedDB storage, browser-only password locking, and microphone permissions.
+
+## Creator
+
+- Developer: Anil Sai Nunna (https://anilsai-portfolio.vercel.app)
+- Repository: https://github.com/Anil-sai0418/online-notes

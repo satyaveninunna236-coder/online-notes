@@ -62,7 +62,7 @@ const CommandPalette = ({ isOpen, onClose, darkMode, notes = [], onSelectNote, o
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, selectedIndex, totalItems, onClose]);
+  }, [isOpen, selectedIndex, totalItems, onClose, displayNotes, onNewNote, onSelectNote, searchQuery]);
 
   if (!isOpen) return null;
 

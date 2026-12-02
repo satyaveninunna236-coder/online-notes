@@ -1,6 +1,5 @@
-# Allow all crawlers
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /api/
 
-# Sitemap
-Sitemap: https://online-notes-five.vercel.app/sitemap.xml
+Sitemap: https://scribyx-notes.vercel.app/sitemap.xml

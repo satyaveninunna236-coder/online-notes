@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import 'regenerator-runtime/runtime'; // Required for react-speech-recognition
 import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognition';
-import { Mic, Square, X, Check, Copy, RotateCcw, Loader2 } from 'lucide-react';
+import { Mic, Square, X, Check, Copy, RotateCcw } from 'lucide-react';
 
 const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
   const {
@@ -13,6 +13,18 @@ const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
     isMicrophoneAvailable
   } = useSpeechRecognition();
 
+  const startRecording = useCallback(() => {
+    if (!browserSupportsSpeechRecognition) {
+      return;
+    }
+    // continuous: true prevents it from stopping when the user pauses
+    SpeechRecognition.startListening({ continuous: true, language: 'en-US' });
+  }, [browserSupportsSpeechRecognition]);
+
+  const stopRecording = useCallback(() => {
+    SpeechRecognition.stopListening();
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
       startRecording();
@@ -23,19 +35,7 @@ const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
     return () => {
       SpeechRecognition.stopListening();
     };
-  }, [isOpen]);
-
-  const startRecording = () => {
-    if (!browserSupportsSpeechRecognition) {
-      return;
-    }
-    // continuous: true prevents it from stopping when the user pauses
-    SpeechRecognition.startListening({ continuous: true, language: 'en-US' });
-  };
-
-  const stopRecording = () => {
-    SpeechRecognition.stopListening();
-  };
+  }, [isOpen, startRecording, stopRecording]);
 
   const handleClose = () => {
     stopRecording();
@@ -64,7 +64,12 @@ const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="voice-recorder-title"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+    >
       <div
         className={`relative w-full max-w-lg mx-auto rounded-3xl shadow-2xl border flex flex-col overflow-hidden transition-all duration-300 scale-100 animate-slide-up max-h-[85vh] ${darkMode
           ? 'bg-[#1a1a1a] border-gray-700 text-white'
@@ -77,13 +82,15 @@ const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
           <div className="flex items-center gap-2">
             <div className={`p-2 rounded-full ${listening ? 'bg-red-500/10 text-red-500 animate-pulse' : 'bg-gray-100 text-gray-500'
               }`}>
-              <Mic size={20} />
+              <Mic size={20} aria-hidden="true" />
             </div>
-            <h3 className="font-semibold text-lg">
+            <h3 id="voice-recorder-title" className="font-semibold text-lg">
               {listening ? 'Listening...' : 'Microphone Paused'}
             </h3>
           </div>
           <button
+            type="button"
+            aria-label="Close voice recorder"
             onClick={handleClose}
             className={`p-2 rounded-full transition-colors ${darkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'
               }`}
@@ -139,6 +146,8 @@ const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex gap-2">
               <button
+                type="button"
+                aria-label="Clear transcript"
                 onClick={handleClear}
                 title="Clear Text"
                 className={`p-3 rounded-xl flex items-center justify-center transition-all active:scale-95 ${darkMode ? 'hover:bg-gray-800 bg-gray-900 text-gray-400' : 'hover:bg-gray-100 bg-gray-50 text-gray-600'
@@ -147,6 +156,8 @@ const AudioRecorder = ({ isOpen, onClose, onInsert, darkMode }) => {
                 <RotateCcw size={20} />
               </button>
               <button
+                type="button"
+                aria-label="Copy transcript to clipboard"
                 onClick={handleCopy}
                 title="Copy to Clipboard"
                 className={`p-3 rounded-xl flex items-center justify-center transition-all active:scale-95 ${darkMode ? 'hover:bg-gray-800 bg-gray-900 text-gray-400' : 'hover:bg-gray-100 bg-gray-50 text-gray-600'

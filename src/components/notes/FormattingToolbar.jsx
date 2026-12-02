@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import { Bold, Italic, Underline, Menu, Lock, Search, ChevronUp, ChevronDown, Fullscreen, ShieldOff, Trash2, Mic, MoreVertical, Check, List, ListOrdered, Palette, Download, Wifi, WifiOff } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -6,18 +6,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuPortal,
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
-import AudioRecorder from './AudioRecorder';
 import DesktopRichToolbar from './DesktopRichToolbar';
-import { findTextMatchesInEditor, FONT_SIZES } from '@/lib/noteContent';
+import { FONT_SIZES } from '@/lib/noteContent';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { useNetwork } from '../../context/useNetwork';
+
+const AudioRecorder = lazy(() => import('./AudioRecorder'));
 
 const FormattingToolbar = ({
   currentNote,
@@ -383,6 +379,8 @@ const FormattingToolbar = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
+                    type="button"
+                    aria-label="Voice to text"
                     onClick={() => setIsAudioRecorderOpen(true)}
                     className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-150 active:scale-95 ${isAudioRecorderOpen
                       ? darkMode ? 'bg-red-600 text-white' : 'bg-red-500 text-white'
@@ -400,6 +398,8 @@ const FormattingToolbar = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
+                    type="button"
+                    aria-label="Delete note"
                     className={`flex items-center justify-center w-9 h-9 rounded-xl transition-all duration-150 active:scale-95 ${darkMode
                       ? 'hover:bg-gray-800 text-gray-300'
                       : 'hover:bg-white text-gray-700'
@@ -462,6 +462,8 @@ const FormattingToolbar = ({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
+                      type="button"
+                      aria-label="Voice to text"
                       onClick={() => setIsAudioRecorderOpen(true)}
                       className={`w-9 h-9 flex items-center justify-center rounded-2xl transition-all duration-150 active:scale-95 ${isAudioRecorderOpen
                         ? darkMode ? 'bg-red-600 text-white' : 'bg-red-500 text-white'
@@ -656,6 +658,8 @@ const FormattingToolbar = ({
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
                     <button
+                      type="button"
+                      aria-label="Text color"
                       className={`w-9 h-9 flex items-center justify-center rounded-2xl transition-all duration-150 active:scale-95 ${isColorPickerOpen
                         ? darkMode ? 'bg-gray-700' : 'bg-gray-200'
                         : darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-200'
@@ -712,6 +716,7 @@ const FormattingToolbar = ({
             <input
               ref={searchInputRef}
               type="text"
+              aria-label="Search in note"
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value)}
               placeholder="Search in note..."
@@ -727,6 +732,8 @@ const FormattingToolbar = ({
                 </span>
                 <div className="flex items-center gap-0.5">
                   <button
+                    type="button"
+                    aria-label="Previous match"
                     onClick={() => navigateMatch(-1)}
                     className={`p-1 rounded transition-colors ${darkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-100 text-gray-600'
                       }`}
@@ -735,6 +742,8 @@ const FormattingToolbar = ({
                     <ChevronUp size={14} />
                   </button>
                   <button
+                    type="button"
+                    aria-label="Next match"
                     onClick={() => navigateMatch(1)}
                     className={`p-1 rounded transition-colors ${darkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-100 text-gray-600'
                       }`}
@@ -746,6 +755,8 @@ const FormattingToolbar = ({
               </div>
             )}
             <button
+              type="button"
+              aria-label="Close in-note search"
               onClick={() => {
                 setIsSearchOpen(false);
                 setSearchQuery('');
@@ -759,12 +770,16 @@ const FormattingToolbar = ({
           </div>
         )}
       </div>
-      <AudioRecorder
-        isOpen={isAudioRecorderOpen}
-        onClose={() => setIsAudioRecorderOpen(false)}
-        onInsert={handleInsertText}
-        darkMode={darkMode}
-      />
+      {isAudioRecorderOpen && (
+        <Suspense fallback={null}>
+          <AudioRecorder
+            isOpen={isAudioRecorderOpen}
+            onClose={() => setIsAudioRecorderOpen(false)}
+            onInsert={handleInsertText}
+            darkMode={darkMode}
+          />
+        </Suspense>
+      )}
     </>
   );
 };

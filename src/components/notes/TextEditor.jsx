@@ -123,10 +123,13 @@ const TextEditor = ({
   );
 
   const [localTitle, setLocalTitle] = useState(() => parsedTitle || currentNote?.title || '');
+  const latestNoteRef = useRef(currentNote);
+  latestNoteRef.current = currentNote;
 
   useEffect(() => {
-    const { title } = splitNoteContent(currentNote?.content || '', currentNote?.title || '');
-    setLocalTitle(title || currentNote?.title || '');
+    const note = latestNoteRef.current;
+    const { title } = splitNoteContent(note?.content || '', note?.title || '');
+    setLocalTitle(title || note?.title || '');
   }, [currentNote?.id]);
 
   const extensions = useMemo(() => createExtensions(), []);
@@ -245,7 +248,7 @@ const TextEditor = ({
     if (editorEmpty && nextBody && nextBody.trim()) {
       apply();
     }
-  }, [currentNote?.id, currentNote?.content, editor]);
+  }, [currentNote, editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -287,6 +290,7 @@ const TextEditor = ({
         <input
           ref={titleRef}
           type="text"
+          aria-label="Note title"
           value={localTitle}
           onChange={handleTitleChange}
           onKeyDown={handleTitleKeyDown}

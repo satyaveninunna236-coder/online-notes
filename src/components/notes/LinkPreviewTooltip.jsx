@@ -36,16 +36,12 @@ export default function LinkPreviewTooltip({
   const copiedTimerRef = useRef(null);
   const [position, setPosition] = useState({ top: 0, left: 0, ready: false });
   const [copied, setCopied] = useState(false);
-  const [faviconLoaded, setFaviconLoaded] = useState(false);
-  const [faviconFailed, setFaviconFailed] = useState(false);
 
   const safeHref = useMemo(() => getSafeHref(linkData?.href || ''), [linkData?.href]);
   const faviconMeta = useMemo(() => getFaviconMeta(safeHref || ''), [safeHref]);
 
   useEffect(() => {
     setCopied(false);
-    setFaviconLoaded(false);
-    setFaviconFailed(false);
     if (copiedTimerRef.current) {
       clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = null;
@@ -120,12 +116,8 @@ export default function LinkPreviewTooltip({
 
   if (!safeHref || !anchorRect) return null;
 
-  const handleOpen = (e) => {
-    e.preventDefault();
+  const stopOnly = (e) => {
     e.stopPropagation();
-    if (typeof window !== 'undefined') {
-      window.open(safeHref, '_blank', 'noopener,noreferrer');
-    }
   };
 
   const handleCopy = async (e) => {
@@ -195,26 +187,14 @@ export default function LinkPreviewTooltip({
           darkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-600'
         }`}
       >
-        {(!faviconLoaded || faviconFailed || !faviconMeta.faviconUrl) && renderFallbackIcon()}
-        {faviconMeta.faviconUrl && !faviconFailed && (
-          <img
-            src={faviconMeta.faviconUrl}
-            alt=""
-            width={16}
-            height={16}
-            referrerPolicy="no-referrer"
-            onLoad={() => setFaviconLoaded(true)}
-            onError={() => setFaviconFailed(true)}
-            className={`w-4 h-4 rounded-full object-contain ${
-              faviconLoaded ? 'opacity-100' : 'opacity-0 absolute'
-            }`}
-          />
-        )}
+        {renderFallbackIcon()}
       </div>
 
-      <button
-        type="button"
-        onClick={handleOpen}
+      <a
+        href={safeHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={stopOnly}
         title={safeHref}
         className={`flex-1 min-w-0 text-left text-xs font-medium truncate underline underline-offset-2 decoration-dotted transition-colors ${
           darkMode
@@ -223,19 +203,21 @@ export default function LinkPreviewTooltip({
         }`}
       >
         {safeHref}
-      </button>
+      </a>
 
       <div className="flex items-center gap-0.5 shrink-0">
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <a
+              href={safeHref}
+              target="_blank"
+              rel="noopener noreferrer"
               aria-label="Open link in new tab"
-              onClick={handleOpen}
+              onClick={stopOnly}
               className={actionBtnClass}
             >
               <ArrowUpRight size={15} />
-            </button>
+            </a>
           </TooltipTrigger>
           <TooltipContent>
             <p>Open link</p>

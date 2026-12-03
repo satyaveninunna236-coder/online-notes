@@ -47,6 +47,7 @@ export default function LinkPopoverControl({
   const hasValidEditor = editor && !editor.isDestroyed;
   const isLinkActive = hasValidEditor ? editor.isActive('link') : false;
   const currentLinkHref = hasValidEditor ? editor.getAttributes('link').href || '' : '';
+  const activeSafeHref = getSafeHref(currentLinkHref) || getSafeHref(linkUrl);
 
   const openLinkPopover = useCallback(() => {
     if (!editor || editor.isDestroyed) return;
@@ -115,13 +116,6 @@ export default function LinkPopoverControl({
     editor.chain().focus().extendMarkRange('link').unsetLink().run();
     setLinkOpen(false);
   }, [editor]);
-
-  const openLink = useCallback(() => {
-    const safeHref = getSafeHref(currentLinkHref);
-    if (safeHref && typeof window !== 'undefined') {
-      window.open(safeHref, '_blank', 'noopener,noreferrer');
-    }
-  }, [currentLinkHref]);
 
   const copyLink = useCallback(async () => {
     const safeHref = getSafeHref(currentLinkHref);
@@ -261,16 +255,31 @@ export default function LinkPopoverControl({
             <>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="Open link"
-                    onClick={openLink}
-                    className={`p-1.5 rounded-lg ${
-                      darkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-100 text-gray-600'
-                    }`}
-                  >
-                    <ArrowUpRight size={16} />
-                  </button>
+                  {activeSafeHref ? (
+                    <a
+                      href={activeSafeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open link"
+                      onClick={(e) => e.stopPropagation()}
+                      className={`p-1.5 rounded-lg inline-flex items-center justify-center ${
+                        darkMode
+                          ? 'hover:bg-gray-800 text-gray-300'
+                          : 'hover:bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      <ArrowUpRight size={16} />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      aria-label="Open link"
+                      className="p-1.5 rounded-lg opacity-40 pointer-events-none"
+                    >
+                      <ArrowUpRight size={16} />
+                    </button>
+                  )}
                 </TooltipTrigger>
                 <TooltipContent>
                   <p>Open link</p>

@@ -470,7 +470,7 @@ const TextEditor = ({
     linkHideTimerRef.current = setTimeout(() => {
       hoveredLinkElRef.current = null;
       setActiveLinkPopup((prev) => (prev?.pinned ? prev : null));
-    }, 240);
+    }, 320);
   }, []);
 
   const handleEditorMouseOver = useCallback(

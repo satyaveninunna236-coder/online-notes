@@ -10,7 +10,7 @@ export function getSafeHref(rawHref = '') {
   let candidate = trimmed;
   if (/^(https?:\/\/|mailto:|tel:)/i.test(trimmed)) {
     candidate = trimmed;
-  } else if (/^localhost(?::\d+)?([/?#].*)?$/i.test(trimmed)) {
+  } else if (/^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?([/?#].*)?$/i.test(trimmed)) {
     candidate = `http://${trimmed}`;
   } else if (/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?([/?#].*)?$/i.test(trimmed)) {
     candidate = `https://${trimmed}`;
@@ -46,16 +46,10 @@ export function getFaviconMeta(rawHref = '') {
       return { type: 'tel', hostname: parsed.pathname || '', faviconUrl: null };
     }
     const hostname = parsed.hostname;
-    const isLocal =
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname.endsWith('.local');
     return {
       type: 'web',
       hostname,
-      faviconUrl: isLocal
-        ? null
-        : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`,
+      faviconUrl: null,
     };
   } catch {
     return { type: 'generic', hostname: '', faviconUrl: null };

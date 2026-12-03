@@ -101,15 +101,31 @@
 
 .rte-prose a,
 .rte-prose .rte-link {
-  color: #3b82f6 !important;
+  color: #2563eb !important;
   text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  border-radius: 0.25rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
   cursor: pointer;
   font-weight: inherit;
 }
 
+.dark .rte-prose a,
+.dark .rte-prose .rte-link {
+  color: #60a5fa !important;
+}
+
 .rte-prose a:hover,
 .rte-prose .rte-link:hover {
-  color: #2563eb !important;
+  color: #1d4ed8 !important;
+  background-color: rgba(59, 130, 246, 0.1);
+}
+
+.dark .rte-prose a:hover,
+.dark .rte-prose .rte-link:hover {
+  color: #93c5fd !important;
+  background-color: rgba(96, 165, 250, 0.15);
 }
 
 .rte-prose ul {

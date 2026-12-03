@@ -7,9 +7,6 @@ import {
   Code,
   Undo2,
   Redo2,
-  Link as LinkIcon,
-  Unlink,
-  ExternalLink,
   RemoveFormatting,
   ChevronDown,
   Type,
@@ -41,6 +38,7 @@ import {
   HEADING_OPTIONS,
   normalizeUrl,
 } from '@/lib/noteContent';
+import LinkPopoverControl from './LinkPopoverControl';
 
 const PRESET_COLORS = [
   { name: 'Default', value: '' },
@@ -55,15 +53,6 @@ const PRESET_COLORS = [
   { name: 'Pink', value: '#ec4899' },
   { name: 'Gray', value: '#6b7280' },
 ];
-
-function escapeForLinkLabel(text = '') {
-  return text
-    .replace(/^https?:\/\//i, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function ToolbarBtn({
   onClick,
@@ -123,9 +112,6 @@ function Separator({ darkMode }) {
 
 const DesktopRichToolbar = ({ editor, darkMode, rightSlot }) => {
   const [, setTick] = useState(0);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
-  const [linkError, setLinkError] = useState('');
   const [imageOpen, setImageOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState('');
   const [imageError, setImageError] = useState('');
@@ -218,67 +204,6 @@ const DesktopRichToolbar = ({ editor, darkMode, rightSlot }) => {
   })();
 
   const activeColor = hasValidEditor ? (editor.getAttributes('textStyle').color || '') : '';
-  const isLinkActive = hasValidEditor ? editor.isActive('link') : false;
-  const currentLinkHref = hasValidEditor ? (editor.getAttributes('link').href || '') : '';
-
-  const openLinkPopover = useCallback(() => {
-    if (!editor || editor.isDestroyed) return;
-    const { from, to } = editor.state.selection;
-    savedSelectionRef.current = { from, to };
-    setLinkUrl(editor.getAttributes('link').href || '');
-    setLinkError('');
-  }, [editor]);
-
-  const applyLink = useCallback(() => {
-    if (!editor || editor.isDestroyed) return;
-    const normalized = normalizeUrl(linkUrl);
-    if (!normalized) {
-      setLinkError('Enter a valid URL (e.g. https://example.com)');
-      return;
-    }
-
-    const saved = savedSelectionRef.current;
-    const selection = saved || {
-      from: editor.state.selection.from,
-      to: editor.state.selection.to,
-    };
-    const isEmpty = selection.from === selection.to;
-
-    if (isEmpty) {
-      const label = escapeForLinkLabel(linkUrl.trim()) || normalized;
-      editor
-        .chain()
-        .focus()
-        .insertContent(
-          `<a href="${normalized}" class="rte-link" target="_blank" rel="noopener noreferrer nofollow">${label}</a>`
-        )
-        .run();
-    } else {
-      editor
-        .chain()
-        .focus()
-        .setTextSelection(selection)
-        .extendMarkRange('link')
-        .setLink({ href: normalized })
-        .run();
-    }
-
-    setLinkOpen(false);
-    setLinkError('');
-  }, [editor, linkUrl]);
-
-  const removeLink = useCallback(() => {
-    if (!editor || editor.isDestroyed) return;
-    editor.chain().focus().extendMarkRange('link').unsetLink().run();
-    setLinkOpen(false);
-  }, [editor]);
-
-  const openLink = useCallback(() => {
-    const href = editor?.getAttributes('link').href;
-    if (href && typeof window !== 'undefined') {
-      window.open(href, '_blank', 'noopener,noreferrer');
-    }
-  }, [editor]);
 
   const handleInsertImageFile = (e) => {
     const file = e.target.files?.[0];
@@ -829,108 +754,13 @@ const DesktopRichToolbar = ({ editor, darkMode, rightSlot }) => {
 
       {/* Links */}
       <Group darkMode={darkMode}>
-        <Popover
-          open={linkOpen}
-          onOpenChange={(open) => {
-            setLinkOpen(open);
-            if (open) openLinkPopover();
-          }}
-        >
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={isLinkActive ? 'Edit link' : 'Insert link'}
-              aria-pressed={isLinkActive}
-              className={`w-9 h-9 flex items-center justify-center rounded-2xl transition-all duration-150 active:scale-95 ${isLinkActive
-                  ? 'bg-blue-600 text-white'
-                  : darkMode
-                    ? 'hover:bg-gray-700 text-gray-400'
-                    : 'hover:bg-gray-200 text-gray-600'
-                }`}
-            >
-              <LinkIcon size={16} />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            className={`w-72 p-3 ${menuContentClass} border`}
-            onOpenAutoFocus={(e) => e.preventDefault()}
-          >
-            <p
-              className={`text-xs font-medium mb-2 ${darkMode ? 'text-gray-400' : 'text-gray-500'
-                }`}
-            >
-              {isLinkActive ? 'Edit link' : 'Insert link'}
-            </p>
-            <input
-              type="url"
-              value={linkUrl}
-              onChange={(e) => {
-                setLinkUrl(e.target.value);
-                setLinkError('');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  applyLink();
-                }
-              }}
-              placeholder="https://example.com"
-              className={`w-full px-3 py-2 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-blue-500 ${darkMode
-                  ? 'bg-gray-900 border-gray-700 text-white placeholder-gray-500'
-                  : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400'
-                }`}
-              autoFocus
-            />
-            {linkError && (
-              <p className="mt-1.5 text-xs text-red-500">{linkError}</p>
-            )}
-            {isLinkActive && currentLinkHref && (
-              <p
-                className={`mt-1.5 text-xs truncate ${darkMode ? 'text-blue-500' : 'text-blue-600'
-                  }`}
-                title={currentLinkHref}
-              >
-                Active: {currentLinkHref}
-              </p>
-            )}
-            <div className="mt-3 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={applyLink}
-                className="flex-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
-              >
-                {isLinkActive ? 'Update' : 'Apply'}
-              </button>
-              {isLinkActive && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Open link"
-                    onClick={openLink}
-                    className={`p-1.5 rounded-lg ${darkMode
-                        ? 'hover:bg-gray-800 text-gray-300'
-                        : 'hover:bg-gray-100 text-gray-600'
-                      }`}
-                  >
-                    <ExternalLink size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Remove link"
-                    onClick={removeLink}
-                    className={`p-1.5 rounded-lg ${darkMode
-                        ? 'hover:bg-gray-800 text-red-400'
-                        : 'hover:bg-gray-100 text-red-600'
-                      }`}
-                  >
-                    <Unlink size={16} />
-                  </button>
-                </>
-              )}
-            </div>
-          </PopoverContent>
-        </Popover>
+        <LinkPopoverControl
+          editor={editor}
+          darkMode={darkMode}
+          menuContentClass={menuContentClass}
+          saveCurrentSelection={saveCurrentSelection}
+          savedSelectionRef={savedSelectionRef}
+        />
 
         {/* Mic + Settings — injected from parent, part of same flex row Group */}
         {rightSlot}

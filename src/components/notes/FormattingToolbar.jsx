@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import DesktopRichToolbar from './DesktopRichToolbar';
+import LinkPopoverControl from './LinkPopoverControl';
 import { FONT_SIZES } from '@/lib/noteContent';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { useNetwork } from '../../context/useNetwork';
@@ -108,6 +109,10 @@ const FormattingToolbar = ({
 
   const menuPanelClass = `w-60 ${darkMode ? 'bg-[#18181b] border-gray-700/80 text-gray-100' : 'bg-white border-gray-200 text-gray-900 shadow-xl'
     }`;
+
+  const linkMenuClass = darkMode
+    ? 'bg-[#18181b] border-gray-700/80 text-gray-100'
+    : 'bg-white border-gray-200 text-gray-900';
 
   const { isInstallable, installPWA } = usePWAInstall();
 
@@ -604,6 +609,12 @@ const FormattingToolbar = ({
                 <p>Numbered list</p>
               </TooltipContent>
             </Tooltip>
+
+            <LinkPopoverControl
+              editor={editor}
+              darkMode={darkMode}
+              menuContentClass={linkMenuClass}
+            />
           </div>
 
           {/* Font size dropdown — selection scoped (mobile / tablet) */}

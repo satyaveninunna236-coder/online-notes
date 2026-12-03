@@ -15,6 +15,7 @@ import {
 } from '@/lib/noteContent';
 import { SearchExtension } from '@/lib/SearchExtension';
 import { SpellCheckExtension } from '@/lib/SpellCheckExtension';
+import { getSafeHref } from '@/lib/linkUtils';
 import {
   ensureSpellDictionaryReady,
   findSpellingIssuesInDoc,
@@ -22,6 +23,7 @@ import {
   loadCustomDictionaryWords,
   saveCustomDictionaryWord,
 } from '@/lib/spellChecker';
+import LinkPreviewTooltip from './LinkPreviewTooltip';
 import SuggestionPopover from './SuggestionPopover';
 
 const SPELLCHECK_PREF_KEY = 'scribyx-spellcheck-enabled:v1';
@@ -131,6 +133,9 @@ const TextEditor = ({
   const spellDebounceRef = useRef(null);
   const spellIdleRef = useRef(null);
   const hadRecentTypingRef = useRef(false);
+  const linkShowTimerRef = useRef(null);
+  const linkHideTimerRef = useRef(null);
+  const hoveredLinkElRef = useRef(null);
   const [, setTimeTick] = useState(0);
   const [dictReady, setDictReady] = useState(false);
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(() => {
@@ -144,6 +149,7 @@ const TextEditor = ({
   const [customWords, setCustomWords] = useState(() => getCustomDictionaryWords());
   const [spellIssues, setSpellIssues] = useState([]);
   const [activeSpellPopup, setActiveSpellPopup] = useState(null);
+  const [activeLinkPopup, setActiveLinkPopup] = useState(null);
 
   const { title: parsedTitle, body } = useMemo(
     () => splitNoteContent(currentNote?.content || '', currentNote?.title || ''),
@@ -262,7 +268,24 @@ const TextEditor = ({
     [clearSpellTimers, runSpellCheckNow, spellCheckEnabled, dictReady]
   );
 
-  useEffect(() => () => clearSpellTimers(), [clearSpellTimers]);
+  const clearLinkTimers = useCallback(() => {
+    if (linkShowTimerRef.current) {
+      clearTimeout(linkShowTimerRef.current);
+      linkShowTimerRef.current = null;
+    }
+    if (linkHideTimerRef.current) {
+      clearTimeout(linkHideTimerRef.current);
+      linkHideTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearSpellTimers();
+      clearLinkTimers();
+    },
+    [clearSpellTimers, clearLinkTimers]
+  );
 
   const editor = useEditor({
     extensions,
@@ -293,6 +316,9 @@ const TextEditor = ({
     onUpdate: ({ editor: ed }) => {
       if (skippingUpdateRef.current) return;
       hadRecentTypingRef.current = true;
+      clearLinkTimers();
+      hoveredLinkElRef.current = null;
+      setActiveLinkPopup(null);
       setActiveSpellPopup(null);
       setSpellIssues([...(ed.storage.spellCheck?.issues || [])]);
       const html = ed.getHTML();
@@ -374,6 +400,9 @@ const TextEditor = ({
 
     if (switched) {
       noteIdRef.current = currentNote.id;
+      clearLinkTimers();
+      hoveredLinkElRef.current = null;
+      setActiveLinkPopup(null);
       setActiveSpellPopup(null);
       editor.commands.resetIgnoredSpellWords();
       apply();
@@ -388,7 +417,7 @@ const TextEditor = ({
       apply();
       runSpellCheckNow(editor, { suppressActiveWord: false });
     }
-  }, [currentNote, editor, runSpellCheckNow]);
+  }, [currentNote, editor, runSpellCheckNow, clearLinkTimers]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -411,8 +440,120 @@ const TextEditor = ({
     }
   };
 
+  const openLinkTooltipForElement = useCallback(
+    (linkEl, { pinned = false } = {}) => {
+      if (!editor || editor.isDestroyed || !linkEl) return;
+      const safeHref = getSafeHref(linkEl.getAttribute('href') || '');
+      if (!safeHref) return;
+
+      let pos = null;
+      try {
+        pos = editor.view.posAtDOM(linkEl, 0);
+      } catch {
+        pos = null;
+      }
+
+      const rect = linkEl.getClientRects?.()[0] || linkEl.getBoundingClientRect();
+      setActiveLinkPopup({
+        href: safeHref,
+        text: linkEl.textContent || '',
+        anchorRect: rect,
+        pos,
+        pinned,
+      });
+    },
+    [editor]
+  );
+
+  const scheduleHideHoverLink = useCallback(() => {
+    if (linkHideTimerRef.current) clearTimeout(linkHideTimerRef.current);
+    linkHideTimerRef.current = setTimeout(() => {
+      hoveredLinkElRef.current = null;
+      setActiveLinkPopup((prev) => (prev?.pinned ? prev : null));
+    }, 240);
+  }, []);
+
+  const handleEditorMouseOver = useCallback(
+    (e) => {
+      if (!editor || editor.isDestroyed) return;
+      const linkEl = e.target?.closest?.('a.rte-link, .rte-prose a');
+      if (!linkEl) return;
+
+      if (linkHideTimerRef.current) {
+        clearTimeout(linkHideTimerRef.current);
+        linkHideTimerRef.current = null;
+      }
+
+      if (hoveredLinkElRef.current === linkEl) return;
+      hoveredLinkElRef.current = linkEl;
+
+      if (linkShowTimerRef.current) clearTimeout(linkShowTimerRef.current);
+      linkShowTimerRef.current = setTimeout(() => {
+        openLinkTooltipForElement(linkEl, { pinned: false });
+      }, 90);
+    },
+    [editor, openLinkTooltipForElement]
+  );
+
+  const handleEditorMouseOut = useCallback(
+    (e) => {
+      const leavingLink = e.target?.closest?.('a.rte-link, .rte-prose a');
+      if (!leavingLink) return;
+      const nextLink = e.relatedTarget?.closest?.('a.rte-link, .rte-prose a');
+      if (leavingLink === nextLink) return;
+
+      if (linkShowTimerRef.current) {
+        clearTimeout(linkShowTimerRef.current);
+        linkShowTimerRef.current = null;
+      }
+      scheduleHideHoverLink();
+    },
+    [scheduleHideHoverLink]
+  );
+
+  const handleUnlinkFromTooltip = useCallback(
+    (linkData) => {
+      clearLinkTimers();
+      hoveredLinkElRef.current = null;
+      setActiveLinkPopup(null);
+      if (!editor || editor.isDestroyed) return;
+
+      let chain = editor.chain().focus();
+      if (typeof linkData?.pos === 'number') {
+        try {
+          const maxPos = editor.state.doc.content.size;
+          const clampedPos = Math.min(Math.max(0, linkData.pos), maxPos);
+          chain = chain.setTextSelection(clampedPos);
+        } catch {
+          // Fallback to active selection
+        }
+      }
+      chain.extendMarkRange('link').unsetLink().run();
+    },
+    [editor, clearLinkTimers]
+  );
+
   const handleEditorClick = (e) => {
-    if (!editor || editor.isDestroyed || !spellCheckEnabled) return;
+    if (!editor || editor.isDestroyed) return;
+
+    const linkEl = e.target?.closest?.('a.rte-link, .rte-prose a');
+    if (linkEl) {
+      const safeHref = getSafeHref(linkEl.getAttribute('href') || '');
+      e.preventDefault();
+      if (!safeHref) return;
+      if ((e.metaKey || e.ctrlKey) && typeof window !== 'undefined') {
+        window.open(safeHref, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      clearLinkTimers();
+      setActiveSpellPopup(null);
+      openLinkTooltipForElement(linkEl, { pinned: true });
+      return;
+    }
+
+    setActiveLinkPopup(null);
+
+    if (!spellCheckEnabled) return;
     const spellEl = e.target?.closest?.('[data-spell-id]');
     if (!spellEl) return;
 
@@ -614,8 +755,15 @@ const TextEditor = ({
 
       <div
         onClick={handleEditorClick}
+        onMouseOver={handleEditorMouseOver}
+        onMouseOut={handleEditorMouseOut}
         onScroll={() => {
           if (activeSpellPopup) setActiveSpellPopup(null);
+          if (activeLinkPopup) {
+            clearLinkTimers();
+            hoveredLinkElRef.current = null;
+            setActiveLinkPopup(null);
+          }
         }}
         className={`w-full flex-1 rounded-2xl transition-colors duration-200 overflow-y-auto ${darkMode
             ? 'bg-[#0f0f0f] focus-within:bg-[#111111]'
@@ -630,6 +778,25 @@ const TextEditor = ({
       >
         <EditorContent editor={editor} />
       </div>
+
+      <LinkPreviewTooltip
+        linkData={activeLinkPopup}
+        anchorRect={activeLinkPopup?.anchorRect}
+        darkMode={darkMode}
+        onUnlink={handleUnlinkFromTooltip}
+        onClose={() => {
+          clearLinkTimers();
+          hoveredLinkElRef.current = null;
+          setActiveLinkPopup(null);
+        }}
+        onTooltipEnter={() => {
+          if (linkHideTimerRef.current) {
+            clearTimeout(linkHideTimerRef.current);
+            linkHideTimerRef.current = null;
+          }
+        }}
+        onTooltipLeave={scheduleHideHoverLink}
+      />
 
       <SuggestionPopover
         issue={activeSpellPopup?.issue}

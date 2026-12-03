@@ -252,6 +252,30 @@
   color: #111;
 }
 
+/* Lightweight Spell Check Underlines */
+.spell-error-underline {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: rgba(239, 68, 68, 0.78);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color 0.12s ease;
+}
+
+.spell-error-underline:hover {
+  background-color: rgba(239, 68, 68, 0.08);
+}
+
+.dark .spell-error-underline {
+  text-decoration-color: rgba(248, 113, 113, 0.85);
+}
+
+.dark .spell-error-underline:hover {
+  background-color: rgba(248, 113, 113, 0.12);
+}
+
 .network-banner { position: fixed; z-index: 70; right: 1.5rem; bottom: 1.5rem; display: flex; align-items: center; gap: .55rem; padding: .75rem 1rem; border: 1px solid #e5e7eb; border-radius: .75rem; background: #fff; color: #111827; font-size: .875rem; font-weight: 500; box-shadow: 0 12px 28px rgba(15,23,42,.14); animation: network-slide .2s ease-out; }.dark .network-banner { background: #1f2937; border-color: #374151; color: #fff; }
 .network-danger svg { color: #ef4444; }.network-warn svg { color: #f59e0b; }.network-success svg { color: #22c55e; }
 .network-offline-modal { position: fixed; z-index: 60; inset: 0; display: grid; place-items: center; padding: 1.5rem; background: rgb(15 23 42 / .28); backdrop-filter: blur(3px); animation: network-fade .2s ease-out; }.network-offline-card { width: min(100%, 27rem); padding: 1.25rem; display: grid; grid-template-columns: auto 1fr; gap: .85rem; align-items: start; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgb(15 23 42 / .22); }.dark .network-offline-card { background: #1f2937; border-color: #374151; color: #fff; }.network-offline-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .75rem; color: #dc2626; background: #fef2f2; }.dark .network-offline-icon { color: #fca5a5; background: rgb(127 29 29 / .35); }.network-offline-card h2 { margin: .15rem 0 .3rem; font-size: 1rem; font-weight: 700; }.network-offline-card p { margin: 0; color: #6b7280; font-size: .875rem; line-height: 1.45; }.dark .network-offline-card p { color: #9ca3af; }.network-offline-card .network-retry { grid-column: 2; justify-self: start; margin: .15rem 0 0; padding: .55rem .75rem; border-radius: .5rem; font-size: .875rem; }

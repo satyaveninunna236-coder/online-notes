@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
+import {
+  decodeNoteFromStorage,
+  encodeNoteChanges,
+  encodeNoteForStorage,
+  readNotesBackup,
+  writeNotesBackup,
+} from '../lib/storageCrypto';
+import { migrateNotesStorage } from '../lib/storageMigration';
 
 export function useNotesDb() {
   const [isMigrating, setIsMigrating] = useState(true);
@@ -9,8 +17,8 @@ export function useNotesDb() {
   const notes = useLiveQuery(
     async () => {
       const allNotes = await db.notes.filter(note => !note.deleted).toArray();
-      // Sort newest to oldest, but pinned at the top
-      return allNotes.sort((a, b) => {
+      // Decode at rest fields and sort newest to oldest, with pinned at the top
+      return allNotes.map(decodeNoteFromStorage).sort((a, b) => {
         if (a.isPinned && !b.isPinned) return -1;
         if (!a.isPinned && b.isPinned) return 1;
 
@@ -41,45 +49,11 @@ export function useNotesDb() {
   const darkModeItem = useLiveQuery(() => db.settings.get('darkMode'));
   const darkMode = darkModeItem ? darkModeItem.value : false;
 
-  // One-time migration from localStorage
+  // Migrate legacy localStorage notes and upgrade unencoded IndexedDB rows
   useEffect(() => {
     const migrateData = async () => {
       try {
-        const migrationDone = await db.settings.get('migrationDone');
-        if (migrationDone && migrationDone.value) {
-          setIsMigrating(false);
-          return;
-        }
-
-        // Perform migration
-        const storedNotes = localStorage.getItem('notes');
-        if (storedNotes) {
-          const parsedNotes = JSON.parse(storedNotes);
-          const migratedNotes = parsedNotes.map(note => ({
-            ...note,
-            createdAt: note.createdAt || note.timestamp || new Date(),
-            updatedAt: note.lastEditedAt || new Date(),
-            syncStatus: 'pending',
-            deleted: false,
-            deviceId: 'local',
-            version: 1
-          }));
-
-          await db.notes.bulkAdd(migratedNotes);
-        }
-
-        // Migrate other settings like darkMode and activeNote if needed
-        const storedDarkMode = localStorage.getItem('darkMode');
-        if (storedDarkMode) {
-          await db.settings.put({ key: 'darkMode', value: storedDarkMode === 'true' });
-        }
-        
-        const storedActiveNote = localStorage.getItem('activeNote');
-        if (storedActiveNote) {
-          await db.settings.put({ key: 'activeNote', value: parseInt(storedActiveNote) });
-        }
-
-        await db.settings.put({ key: 'migrationDone', value: true });
+        await migrateNotesStorage(db);
         setIsMigrating(false);
       } catch (err) {
         console.error("Migration failed:", err);
@@ -90,13 +64,11 @@ export function useNotesDb() {
     migrateData();
   }, []);
 
-  // Synchronize notes to localStorage whenever notes change
+  // Synchronize encoded notes backup to localStorage whenever notes change
   useEffect(() => {
     if (notes && !isMigrating) {
-      try {
-        localStorage.setItem('notes', JSON.stringify(notes));
-      } catch (err) {
-        console.warn('Failed to sync notes to localStorage:', err);
+      if (!writeNotesBackup(notes)) {
+        console.warn('Failed to sync notes to localStorage');
       }
     }
   }, [notes, isMigrating]);
@@ -119,41 +91,40 @@ export function useNotesDb() {
   }, [darkMode]);
 
   const addNote = async (noteData) => {
+    const now = new Date();
     const newNote = {
       ...noteData,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: noteData.createdAt || now,
+      updatedAt: noteData.updatedAt || now,
       syncStatus: 'pending',
       deleted: false,
       deviceId: 'local',
       version: 1
     };
-    const id = await db.notes.add(newNote);
-    // Instant localStorage backup
-    try {
-      const current = JSON.parse(localStorage.getItem('notes') || '[]');
-      localStorage.setItem('notes', JSON.stringify([newNote, ...current]));
-    } catch {
-      // Ignore
-    }
+    const id = await db.notes.add(encodeNoteForStorage(newNote));
+    // Instant encoded localStorage backup
+    const backupNote = decodeNoteFromStorage({ ...newNote, id: newNote.id ?? id });
+    const current = readNotesBackup();
+    writeNotesBackup([backupNote, ...current]);
     return id;
   };
 
   const updateNote = async (id, changes) => {
+    const updatedAt = new Date();
+    const encodedChanges = encodeNoteChanges(changes);
     const res = await db.notes.update(id, {
-      ...changes,
-      updatedAt: new Date(),
+      ...encodedChanges,
+      updatedAt,
       syncStatus: 'pending',
       version: changes.version ? changes.version + 1 : 1
     });
-    // Instant localStorage backup
-    try {
-      const current = JSON.parse(localStorage.getItem('notes') || '[]');
-      const updated = current.map(n => Number(n.id) === Number(id) ? { ...n, ...changes, updatedAt: new Date() } : n);
-      localStorage.setItem('notes', JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
+    // Instant encoded localStorage backup
+    const decodedChanges = decodeNoteFromStorage(changes);
+    const current = readNotesBackup();
+    const updated = current.map(n =>
+      Number(n.id) === Number(id) ? { ...n, ...decodedChanges, updatedAt } : n
+    );
+    writeNotesBackup(updated);
     return res;
   };
 
@@ -164,32 +135,28 @@ export function useNotesDb() {
       updatedAt: new Date(),
       syncStatus: 'pending'
     });
-    // Instant localStorage backup
-    try {
-      const current = JSON.parse(localStorage.getItem('notes') || '[]');
-      const updated = current.filter(n => Number(n.id) !== Number(id));
-      localStorage.setItem('notes', JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
+    // Instant encoded localStorage backup
+    const current = readNotesBackup();
+    const updated = current.filter(n => Number(n.id) !== Number(id));
+    writeNotesBackup(updated);
     return res;
   };
 
   const togglePin = async (id) => {
     const note = await db.notes.get(id);
     if (note) {
+      const nextPinned = !note.isPinned;
+      const updatedAt = new Date();
       const res = await db.notes.update(id, {
-        isPinned: !note.isPinned,
-        updatedAt: new Date(),
+        isPinned: nextPinned,
+        updatedAt,
         syncStatus: 'pending'
       });
-      try {
-        const current = JSON.parse(localStorage.getItem('notes') || '[]');
-        const updated = current.map(n => Number(n.id) === Number(id) ? { ...n, isPinned: !n.isPinned } : n);
-        localStorage.setItem('notes', JSON.stringify(updated));
-      } catch {
-        // Ignore
-      }
+      const current = readNotesBackup();
+      const updated = current.map(n =>
+        Number(n.id) === Number(id) ? { ...n, isPinned: nextPinned, updatedAt } : n
+      );
+      writeNotesBackup(updated);
       return res;
     }
   };

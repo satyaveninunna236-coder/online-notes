@@ -84,6 +84,20 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: /\/dict\/en-stems\.txt$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "spellcheck-dict-cache",
+              expiration: {
+                maxEntries: 4,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
         ],
       },
     }),

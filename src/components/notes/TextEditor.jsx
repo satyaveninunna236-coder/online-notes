@@ -5,7 +5,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { Image } from '@tiptap/extension-image';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpenCheck, CheckCircle2 } from 'lucide-react';
 import {
   ensureBodyHtml,
   joinNoteContent,
@@ -13,6 +14,17 @@ import {
   splitNoteContent,
 } from '@/lib/noteContent';
 import { SearchExtension } from '@/lib/SearchExtension';
+import { SpellCheckExtension } from '@/lib/SpellCheckExtension';
+import {
+  ensureSpellDictionaryReady,
+  findSpellingIssuesInDoc,
+  getCustomDictionaryWords,
+  loadCustomDictionaryWords,
+  saveCustomDictionaryWord,
+} from '@/lib/spellChecker';
+import SuggestionPopover from './SuggestionPopover';
+
+const SPELLCHECK_PREF_KEY = 'scribyx-spellcheck-enabled:v1';
 
 const createExtensions = () => [
   StarterKit.configure({
@@ -51,6 +63,7 @@ const createExtensions = () => [
     placeholder: 'Start typing...',
   }),
   SearchExtension,
+  SpellCheckExtension,
 ];
 
 function formatNoteTime(note) {
@@ -115,7 +128,22 @@ const TextEditor = ({
   const titleRef = useRef(null);
   const noteIdRef = useRef(null);
   const skippingUpdateRef = useRef(false);
+  const spellDebounceRef = useRef(null);
+  const spellIdleRef = useRef(null);
+  const hadRecentTypingRef = useRef(false);
   const [, setTimeTick] = useState(0);
+  const [dictReady, setDictReady] = useState(false);
+  const [spellCheckEnabled, setSpellCheckEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SPELLCHECK_PREF_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [customWords, setCustomWords] = useState(() => getCustomDictionaryWords());
+  const [spellIssues, setSpellIssues] = useState([]);
+  const [activeSpellPopup, setActiveSpellPopup] = useState(null);
 
   const { title: parsedTitle, body } = useMemo(
     () => splitNoteContent(currentNote?.content || '', currentNote?.title || ''),
@@ -140,6 +168,101 @@ const TextEditor = ({
     const interval = setInterval(() => setTimeTick((t) => t + 1), 60000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    ensureSpellDictionaryReady().then(() => {
+      if (active) setDictReady(true);
+    });
+    loadCustomDictionaryWords().then((words) => {
+      if (active && words.size > 0) {
+        setCustomWords((prev) => new Set([...prev, ...words]));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const clearSpellTimers = useCallback(() => {
+    if (spellDebounceRef.current) {
+      clearTimeout(spellDebounceRef.current);
+      spellDebounceRef.current = null;
+    }
+    if (spellIdleRef.current) {
+      clearTimeout(spellIdleRef.current);
+      spellIdleRef.current = null;
+    }
+  }, []);
+
+  const runSpellCheckNow = useCallback(
+    (ed, { suppressActiveWord = false } = {}) => {
+      if (!ed || ed.isDestroyed || ed.view?.composing) return;
+      if (!spellCheckEnabled || !dictReady) {
+        if (!spellCheckEnabled) {
+          ed.commands.setSpellCheckIssues([]);
+          setSpellIssues([]);
+        }
+        return;
+      }
+      const cursorPos = ed.state.selection?.from ?? null;
+      const ignoredOccurrences = ed.storage.spellCheck?.ignoredOccurrences || [];
+      const issues = findSpellingIssuesInDoc(ed.state.doc, {
+        cursorPos,
+        suppressActiveWord,
+        ignoredOccurrences,
+        customWords,
+      });
+
+      const prevIssues = ed.storage.spellCheck?.issues || [];
+      const unchanged =
+        prevIssues.length === issues.length &&
+        prevIssues.every(
+          (item, idx) =>
+            item.id === issues[idx].id &&
+            item.from === issues[idx].from &&
+            item.to === issues[idx].to
+        );
+
+      if (!unchanged) {
+        ed.commands.setSpellCheckIssues(issues);
+      }
+      if (!suppressActiveWord) {
+        hadRecentTypingRef.current = false;
+      }
+      setSpellIssues(issues);
+    },
+    [spellCheckEnabled, dictReady, customWords]
+  );
+
+  const scheduleSpellCheck = useCallback(
+    (ed) => {
+      clearSpellTimers();
+      if (!ed || ed.isDestroyed || !spellCheckEnabled || !dictReady) return;
+
+      const cursorPos = ed.state.selection?.from ?? 0;
+      const charBefore =
+        cursorPos > 0
+          ? ed.state.doc.textBetween(Math.max(0, cursorPos - 1), cursorPos, '\n', '\n')
+          : '';
+      const wordCompleted = !charBefore || /[\s.,!?;:)\]"'/]/.test(charBefore);
+
+      spellDebounceRef.current = setTimeout(
+        () => {
+          runSpellCheckNow(ed, { suppressActiveWord: true });
+        },
+        wordCompleted ? 180 : 380
+      );
+
+      // Only check the word directly at the cursor after a clear pause
+      spellIdleRef.current = setTimeout(() => {
+        runSpellCheckNow(ed, { suppressActiveWord: false });
+      }, 1800);
+    },
+    [clearSpellTimers, runSpellCheckNow, spellCheckEnabled, dictReady]
+  );
+
+  useEffect(() => () => clearSpellTimers(), [clearSpellTimers]);
 
   const editor = useEditor({
     extensions,
@@ -169,9 +292,22 @@ const TextEditor = ({
     },
     onUpdate: ({ editor: ed }) => {
       if (skippingUpdateRef.current) return;
+      hadRecentTypingRef.current = true;
+      setActiveSpellPopup(null);
+      setSpellIssues([...(ed.storage.spellCheck?.issues || [])]);
       const html = ed.getHTML();
       const currentTitle = titleRef.current?.value ?? localTitle;
       updateNoteContent(joinNoteContent(currentTitle, html === '<p></p>' ? '' : html));
+      scheduleSpellCheck(ed);
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
+      if (hadRecentTypingRef.current) {
+        scheduleSpellCheck(ed);
+      }
+    },
+    onBlur: ({ editor: ed }) => {
+      clearSpellTimers();
+      runSpellCheckNow(ed, { suppressActiveWord: false });
     },
   });
 
@@ -238,7 +374,10 @@ const TextEditor = ({
 
     if (switched) {
       noteIdRef.current = currentNote.id;
+      setActiveSpellPopup(null);
+      editor.commands.resetIgnoredSpellWords();
       apply();
+      runSpellCheckNow(editor, { suppressActiveWord: false });
       return;
     }
 
@@ -247,8 +386,126 @@ const TextEditor = ({
     const editorEmpty = !editor.getText().trim() && !hasVisualNodes;
     if (editorEmpty && nextBody && nextBody.trim()) {
       apply();
+      runSpellCheckNow(editor, { suppressActiveWord: false });
     }
-  }, [currentNote, editor]);
+  }, [currentNote, editor, runSpellCheckNow]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.commands.setSpellCheckEnabled(spellCheckEnabled);
+    if (spellCheckEnabled && dictReady) {
+      runSpellCheckNow(editor, { suppressActiveWord: false });
+    } else if (!spellCheckEnabled) {
+      setActiveSpellPopup(null);
+      setSpellIssues([]);
+    }
+  }, [editor, spellCheckEnabled, dictReady, customWords, runSpellCheckNow]);
+
+  const handleToggleSpellCheck = () => {
+    const next = !spellCheckEnabled;
+    setSpellCheckEnabled(next);
+    try {
+      localStorage.setItem(SPELLCHECK_PREF_KEY, String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  const handleEditorClick = (e) => {
+    if (!editor || editor.isDestroyed || !spellCheckEnabled) return;
+    const spellEl = e.target?.closest?.('[data-spell-id]');
+    if (!spellEl) return;
+
+    const spellId = spellEl.getAttribute('data-spell-id');
+    const spellWord = spellEl.getAttribute('data-spell-word');
+    const issues = editor.storage.spellCheck?.issues || [];
+    let matched = issues.find((item) => item.id === spellId);
+    if (!matched && spellWord) {
+      try {
+        const domPos = editor.view.posAtDOM(spellEl, 0);
+        matched = issues.find(
+          (item) => item.word === spellWord && domPos >= item.from - 1 && domPos <= item.to + 1
+        );
+      } catch {
+        matched = issues.find((item) => item.word === spellWord);
+      }
+    }
+    if (!matched) return;
+
+    setActiveSpellPopup({
+      issue: matched,
+      anchorRect: spellEl.getBoundingClientRect(),
+    });
+  };
+
+  const handleJumpToNextSpellIssue = () => {
+    if (!editor || editor.isDestroyed || spellIssues.length === 0) return;
+    const first = spellIssues[0];
+    editor.chain().focus().setTextSelection({ from: first.from, to: first.to }).scrollIntoView().run();
+    requestAnimationFrame(() => {
+      const domEl = editor.view.dom.querySelector(`[data-spell-id="${CSS.escape(first.id)}"]`);
+      const coords = editor.view.coordsAtPos(first.from);
+      const anchorRect = domEl
+        ? domEl.getBoundingClientRect()
+        : {
+            left: coords.left,
+            right: coords.right,
+            top: coords.top,
+            bottom: coords.bottom,
+          };
+      setActiveSpellPopup({ issue: first, anchorRect });
+    });
+  };
+
+  const handleApplyCorrection = useCallback(
+    (issue, replacement) => {
+      if (!editor || editor.isDestroyed) return;
+      clearSpellTimers();
+      editor
+        .chain()
+        .focus()
+        .replaceSpellWord({
+          from: issue.from,
+          to: issue.to,
+          word: issue.word,
+          replacement,
+        })
+        .run();
+      clearSpellTimers();
+      setActiveSpellPopup(null);
+      runSpellCheckNow(editor, { suppressActiveWord: false });
+    },
+    [editor, clearSpellTimers, runSpellCheckNow]
+  );
+
+  const handleIgnoreWord = useCallback(
+    (issue) => {
+      if (!editor || editor.isDestroyed) return;
+      clearSpellTimers();
+      editor.commands.ignoreSpellOccurrence({
+        from: issue.from,
+        to: issue.to,
+        word: issue.word,
+      });
+      setSpellIssues([...(editor.storage.spellCheck?.issues || [])]);
+      setActiveSpellPopup(null);
+      editor.commands.focus();
+    },
+    [editor, clearSpellTimers]
+  );
+
+  const handleAddToDictionary = useCallback(
+    (issue) => {
+      clearSpellTimers();
+      const nextSet = saveCustomDictionaryWord(issue.word);
+      editor?.commands.removeCustomWordIssues(issue.word);
+      setSpellIssues([...(editor?.storage.spellCheck?.issues || [])]);
+      setCustomWords(nextSet);
+      setActiveSpellPopup(null);
+      editor?.commands.focus();
+    },
+    [editor, clearSpellTimers]
+  );
 
   useEffect(() => {
     if (!editor) return;
@@ -301,15 +558,65 @@ const TextEditor = ({
             }`}
           style={{ fontSize: `${titleFontSize}px` }}
         />
-        <p
-          className={`text-xs font-medium tracking-wide mt-0.5 ${darkMode ? 'text-gray-400' : 'text-gray-500'
-            }`}
-        >
-          {formatNoteTime(currentNote)}
-        </p>
+        <div className="flex items-center justify-between gap-3 mt-0.5 flex-wrap">
+          <p
+            className={`text-xs font-medium tracking-wide ${darkMode ? 'text-gray-400' : 'text-gray-500'
+              }`}
+          >
+            {formatNoteTime(currentNote)}
+          </p>
+
+          <div className="flex items-center gap-2">
+            {spellCheckEnabled && dictReady && spellIssues.length > 0 && (
+              <button
+                type="button"
+                onClick={handleJumpToNextSpellIssue}
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                  darkMode
+                    ? 'bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                    : 'bg-red-50 text-red-600 hover:bg-red-100'
+                }`}
+                title="Jump to misspelled word"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-red-500" aria-hidden="true" />
+                <span>
+                  {spellIssues.length} {spellIssues.length === 1 ? 'spelling issue' : 'spelling issues'}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleToggleSpellCheck}
+              aria-pressed={spellCheckEnabled}
+              aria-label={spellCheckEnabled ? 'Disable spell check' : 'Enable spell check'}
+              title={spellCheckEnabled ? 'Spell check on (click to pause)' : 'Spell check off (click to enable)'}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                spellCheckEnabled
+                  ? darkMode
+                    ? 'text-gray-400 hover:text-gray-200 hover:bg-gray-800'
+                    : 'text-gray-500 hover:text-gray-800 hover:bg-gray-100'
+                  : darkMode
+                    ? 'text-gray-600 hover:text-gray-300 hover:bg-gray-800'
+                    : 'text-gray-400 hover:text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              {spellCheckEnabled && spellIssues.length === 0 && dictReady ? (
+                <CheckCircle2 size={13} className="text-emerald-500" aria-hidden="true" />
+              ) : (
+                <BookOpenCheck size={13} aria-hidden="true" />
+              )}
+              <span>{spellCheckEnabled ? 'Spell check' : 'Spell off'}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div
+        onClick={handleEditorClick}
+        onScroll={() => {
+          if (activeSpellPopup) setActiveSpellPopup(null);
+        }}
         className={`w-full flex-1 rounded-2xl transition-colors duration-200 overflow-y-auto ${darkMode
             ? 'bg-[#0f0f0f] focus-within:bg-[#111111]'
             : 'bg-white focus-within:bg-white shadow-xs'
@@ -323,6 +630,19 @@ const TextEditor = ({
       >
         <EditorContent editor={editor} />
       </div>
+
+      <SuggestionPopover
+        issue={activeSpellPopup?.issue}
+        anchorRect={activeSpellPopup?.anchorRect}
+        darkMode={darkMode}
+        onApply={handleApplyCorrection}
+        onIgnore={handleIgnoreWord}
+        onAddToDictionary={handleAddToDictionary}
+        onClose={() => {
+          setActiveSpellPopup(null);
+          editor?.commands.focus();
+        }}
+      />
     </div>
   );
 };

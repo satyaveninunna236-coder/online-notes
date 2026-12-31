@@ -45,7 +45,7 @@ export function useNotesDb() {
     }
   }, [activeNoteItem]);
 
-  // Dark Mode State
+  // Dark Mode State (used in /notes workspace; public pages stay light without a toggle)
   const darkModeItem = useLiveQuery(() => db.settings.get('darkMode'));
   const darkMode = darkModeItem ? darkModeItem.value : false;
 
@@ -82,9 +82,13 @@ export function useNotesDb() {
     }
   }, [activeNoteState]);
 
-  // Synchronize darkMode to localStorage and documentElement
+  // Synchronize darkMode to localStorage and documentElement inside /notes
   useEffect(() => {
-    localStorage.setItem('darkMode', String(darkMode));
+    try {
+      localStorage.setItem('darkMode', String(darkMode));
+    } catch {
+      // Ignore storage errors
+    }
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('dark', Boolean(darkMode));
     }
@@ -174,8 +178,12 @@ export function useNotesDb() {
   };
   
   const setDarkMode = async (isDark) => {
-    await db.settings.put({ key: 'darkMode', value: isDark });
-    localStorage.setItem('darkMode', String(isDark));
+    await db.settings.put({ key: 'darkMode', value: Boolean(isDark) });
+    try {
+      localStorage.setItem('darkMode', String(Boolean(isDark)));
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   return {

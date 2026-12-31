@@ -28,6 +28,144 @@ import SuggestionPopover from './SuggestionPopover';
 
 const SPELLCHECK_PREF_KEY = 'scribyx-spellcheck-enabled:v1';
 
+function normalizeComparableUrl(raw = '') {
+  const safe = getSafeHref(raw);
+  if (!safe) return null;
+  try {
+    const parsed = new URL(safe);
+    parsed.hash = '';
+    return parsed.toString().replace(/\/+$/, '').toLowerCase();
+  } catch {
+    return safe.trim().replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+function isExplicitHttpUrlText(raw = '') {
+  return /^https?:\/\/\S+$/i.test(String(raw || '').trim());
+}
+
+function isLikelyAutolinkText(raw = '') {
+  const trimmed = String(raw || '').trim();
+  return /^(https?:\/\/\S+|www\.[^\s]+\.[^\s]+)$/i.test(trimmed);
+}
+
+/**
+ * When a user edits an autolinked URL directly in the editor (e.g. changing
+ * `https://github.com/user1` to `https://github.com`), TipTap's Link mark keeps
+ * the old `href` attribute. Sync it only when the visible text explicitly reads
+ * as an http(s) URL so custom display labels remain untouched.
+ */
+function resolveEffectiveLinkHref(linkEl) {
+  if (!linkEl) return null;
+  const attrHref = getSafeHref(linkEl.getAttribute('href') || '');
+  const text = (linkEl.textContent || '').trim();
+  if (isExplicitHttpUrlText(text)) {
+    const textHref = getSafeHref(text);
+    if (textHref && normalizeComparableUrl(textHref) !== normalizeComparableUrl(attrHref || '')) {
+      return textHref;
+    }
+  }
+  return attrHref;
+}
+
+function findContiguousMarkRange(doc, pos, markType, targetHref) {
+  const clamped = Math.max(0, Math.min(pos, doc.content.size));
+  const $pos = doc.resolve(clamped);
+  const parent = $pos.parent;
+  if (!parent.isTextblock) return null;
+
+  const blockStart = $pos.start();
+  let start = null;
+  let end = null;
+  let text = '';
+  let markAttrs = null;
+
+  parent.forEach((child, offset) => {
+    const childFrom = blockStart + offset;
+    const childTo = childFrom + child.nodeSize;
+    const matchMark = child.isText
+      ? child.marks.find((m) => m.type === markType && m.attrs?.href === targetHref)
+      : null;
+
+    if (matchMark) {
+      if (start === null) {
+        start = childFrom;
+        end = childTo;
+        text = child.text || '';
+        markAttrs = matchMark.attrs;
+      } else if (end === childFrom) {
+        end = childTo;
+        text += child.text || '';
+      } else if (clamped < start || clamped > end) {
+        start = childFrom;
+        end = childTo;
+        text = child.text || '';
+        markAttrs = matchMark.attrs;
+      }
+    }
+  });
+
+  if (start === null || end === null) return null;
+  if (clamped < start || clamped > end) return null;
+  return { from: start, to: end, text, markAttrs };
+}
+
+function syncEditedAutolinkHref(ed, transaction) {
+  if (!ed || ed.isDestroyed || !transaction?.docChanged) return false;
+  // Never override explicit mark changes (e.g. LinkPopoverControl setLink / unsetLink)
+  const hasMarkStep = transaction.steps?.some((step) => {
+    const type = step?.toJSON?.()?.stepType;
+    return type === 'addMark' || type === 'removeMark';
+  });
+  if (hasMarkStep) return false;
+
+  const linkType = ed.state.schema.marks.link;
+  if (!linkType) return false;
+
+  const { from, to } = ed.state.selection;
+  if (from !== to) return false;
+
+  const $pos = ed.state.doc.resolve(from);
+  const activeMark =
+    $pos.marks().find((m) => m.type === linkType) ||
+    ($pos.nodeBefore?.marks?.find?.((m) => m.type === linkType) ?? null);
+  if (!activeMark?.attrs?.href) return false;
+
+  const oldHref = activeMark.attrs.href;
+  const newRange = findContiguousMarkRange(ed.state.doc, from, linkType, oldHref);
+  if (!newRange) return false;
+
+  const newText = newRange.text.trim();
+  if (!isLikelyAutolinkText(newText)) return false;
+
+  const nextHref = getSafeHref(newText);
+  if (!nextHref || normalizeComparableUrl(nextHref) === normalizeComparableUrl(oldHref)) {
+    return false;
+  }
+
+  // Confirm the link text previously matched its href (so custom link labels are never overwritten)
+  let oldRange = null;
+  try {
+    const mappedBeforePos = transaction.mapping.invert().map(from, -1);
+    oldRange = findContiguousMarkRange(transaction.before, mappedBeforePos, linkType, oldHref);
+  } catch {
+    oldRange = null;
+  }
+  if (!oldRange) return false;
+
+  const oldText = oldRange.text.trim();
+  if (normalizeComparableUrl(oldText) !== normalizeComparableUrl(oldHref)) {
+    return false;
+  }
+
+  const tr = ed.state.tr
+    .removeMark(newRange.from, newRange.to, linkType)
+    .addMark(newRange.from, newRange.to, linkType.create({ ...newRange.markAttrs, href: nextHref }))
+    .setMeta('addToHistory', false);
+  ed.view.dispatch(tr);
+  return true;
+}
+
 const createExtensions = () => [
   StarterKit.configure({
     heading: { levels: [1, 2, 3, 4] },
@@ -128,6 +266,7 @@ const TextEditor = ({
   onEditorReady,
 }) => {
   const titleRef = useRef(null);
+  const editorScrollRef = useRef(null);
   const noteIdRef = useRef(null);
   const skippingUpdateRef = useRef(false);
   const spellDebounceRef = useRef(null);
@@ -136,6 +275,7 @@ const TextEditor = ({
   const linkShowTimerRef = useRef(null);
   const linkHideTimerRef = useRef(null);
   const hoveredLinkElRef = useRef(null);
+  const hoveredLinkHrefRef = useRef(null);
   const [, setTimeTick] = useState(0);
   const [dictReady, setDictReady] = useState(false);
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(() => {
@@ -313,11 +453,15 @@ const TextEditor = ({
         return false;
       },
     },
-    onUpdate: ({ editor: ed }) => {
+    onUpdate: ({ editor: ed, transaction }) => {
       if (skippingUpdateRef.current) return;
+      if (syncEditedAutolinkHref(ed, transaction)) {
+        return;
+      }
       hadRecentTypingRef.current = true;
       clearLinkTimers();
       hoveredLinkElRef.current = null;
+      hoveredLinkHrefRef.current = null;
       setActiveLinkPopup(null);
       setActiveSpellPopup(null);
       setSpellIssues([...(ed.storage.spellCheck?.issues || [])]);
@@ -440,10 +584,37 @@ const TextEditor = ({
     }
   };
 
+  const findHoveredFragmentIndex = useCallback((linkEl, clientX, clientY) => {
+    const rects = linkEl?.getClientRects?.();
+    if (!rects || rects.length <= 1) return 0;
+    if (typeof clientX !== 'number' || typeof clientY !== 'number') return 0;
+
+    let bestIndex = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < rects.length; i += 1) {
+      const r = rects[i];
+      const inside =
+        clientX >= r.left - 2 &&
+        clientX <= r.right + 2 &&
+        clientY >= r.top - 2 &&
+        clientY <= r.bottom + 2;
+      if (inside) return i;
+
+      const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
+      const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIndex = i;
+      }
+    }
+    return bestIndex;
+  }, []);
+
   const openLinkTooltipForElement = useCallback(
-    (linkEl, { pinned = false } = {}) => {
+    (linkEl, { pinned = false, fragmentIndex = 0, focusCard = false } = {}) => {
       if (!editor || editor.isDestroyed || !linkEl) return;
-      const safeHref = getSafeHref(linkEl.getAttribute('href') || '');
+      const safeHref = resolveEffectiveLinkHref(linkEl);
       if (!safeHref) return;
 
       let pos = null;
@@ -453,13 +624,14 @@ const TextEditor = ({
         pos = null;
       }
 
-      const rect = linkEl.getClientRects?.()[0] || linkEl.getBoundingClientRect();
       setActiveLinkPopup({
         href: safeHref,
         text: linkEl.textContent || '',
-        anchorRect: rect,
+        anchorEl: linkEl,
+        fragmentIndex,
         pos,
         pinned,
+        focusCard,
       });
     },
     [editor]
@@ -469,8 +641,9 @@ const TextEditor = ({
     if (linkHideTimerRef.current) clearTimeout(linkHideTimerRef.current);
     linkHideTimerRef.current = setTimeout(() => {
       hoveredLinkElRef.current = null;
+      hoveredLinkHrefRef.current = null;
       setActiveLinkPopup((prev) => (prev?.pinned ? prev : null));
-    }, 320);
+    }, 300);
   }, []);
 
   const handleEditorMouseOver = useCallback(
@@ -484,15 +657,21 @@ const TextEditor = ({
         linkHideTimerRef.current = null;
       }
 
-      if (hoveredLinkElRef.current === linkEl) return;
+      const effectiveHref = resolveEffectiveLinkHref(linkEl);
+      const fragmentIndex = findHoveredFragmentIndex(linkEl, e.clientX, e.clientY);
+      if (hoveredLinkElRef.current === linkEl && hoveredLinkHrefRef.current === effectiveHref) {
+        return;
+      }
       hoveredLinkElRef.current = linkEl;
+      hoveredLinkHrefRef.current = effectiveHref;
 
       if (linkShowTimerRef.current) clearTimeout(linkShowTimerRef.current);
       linkShowTimerRef.current = setTimeout(() => {
-        openLinkTooltipForElement(linkEl, { pinned: false });
-      }, 90);
+        if (!linkEl.isConnected) return;
+        openLinkTooltipForElement(linkEl, { pinned: false, fragmentIndex });
+      }, 220);
     },
-    [editor, openLinkTooltipForElement]
+    [editor, findHoveredFragmentIndex, openLinkTooltipForElement]
   );
 
   const handleEditorMouseOut = useCallback(
@@ -511,10 +690,52 @@ const TextEditor = ({
     [scheduleHideHoverLink]
   );
 
+  const handleEditorFocusIn = useCallback(
+    (e) => {
+      if (!editor || editor.isDestroyed) return;
+      const linkEl = e.target?.closest?.('a.rte-link, .rte-prose a');
+      if (!linkEl) return;
+      openLinkTooltipForElement(linkEl, { pinned: false, fragmentIndex: 0 });
+    },
+    [editor, openLinkTooltipForElement]
+  );
+
+  const handleEditorKeyDown = useCallback(
+    (e) => {
+      if (!editor || editor.isDestroyed) return;
+      // Alt+Enter opens & focuses the rich link preview card when the caret is inside a link
+      if (e.altKey && e.key === 'Enter' && editor.isActive('link')) {
+        const { from } = editor.state.selection;
+        let domAt = null;
+        try {
+          domAt = editor.view.domAtPos(from);
+        } catch {
+          domAt = null;
+        }
+        const node = domAt?.node;
+        const baseEl = node?.nodeType === 1 ? node : node?.parentElement;
+        const linkEl = baseEl?.closest?.('a.rte-link, .rte-prose a');
+        if (linkEl) {
+          e.preventDefault();
+          clearLinkTimers();
+          hoveredLinkElRef.current = linkEl;
+          hoveredLinkHrefRef.current = resolveEffectiveLinkHref(linkEl);
+          openLinkTooltipForElement(linkEl, {
+            pinned: true,
+            fragmentIndex: 0,
+            focusCard: true,
+          });
+        }
+      }
+    },
+    [editor, clearLinkTimers, openLinkTooltipForElement]
+  );
+
   const handleUnlinkFromTooltip = useCallback(
     (linkData) => {
       clearLinkTimers();
       hoveredLinkElRef.current = null;
+      hoveredLinkHrefRef.current = null;
       setActiveLinkPopup(null);
       if (!editor || editor.isDestroyed) return;
 
@@ -538,7 +759,7 @@ const TextEditor = ({
 
     const linkEl = e.target?.closest?.('a.rte-link, .rte-prose a');
     if (linkEl) {
-      const safeHref = getSafeHref(linkEl.getAttribute('href') || '');
+      const safeHref = resolveEffectiveLinkHref(linkEl);
       e.preventDefault();
       if (!safeHref) return;
       if ((e.metaKey || e.ctrlKey) && typeof window !== 'undefined') {
@@ -547,10 +768,16 @@ const TextEditor = ({
       }
       clearLinkTimers();
       setActiveSpellPopup(null);
-      openLinkTooltipForElement(linkEl, { pinned: true });
+      const fragmentIndex = findHoveredFragmentIndex(linkEl, e.clientX, e.clientY);
+      hoveredLinkElRef.current = linkEl;
+      hoveredLinkHrefRef.current = safeHref;
+      openLinkTooltipForElement(linkEl, { pinned: true, fragmentIndex });
       return;
     }
 
+    clearLinkTimers();
+    hoveredLinkElRef.current = null;
+    hoveredLinkHrefRef.current = null;
     setActiveLinkPopup(null);
 
     if (!spellCheckEnabled) return;
@@ -754,16 +981,14 @@ const TextEditor = ({
       </div>
 
       <div
+        ref={editorScrollRef}
         onClick={handleEditorClick}
         onMouseOver={handleEditorMouseOver}
         onMouseOut={handleEditorMouseOut}
+        onFocus={handleEditorFocusIn}
+        onKeyDown={handleEditorKeyDown}
         onScroll={() => {
           if (activeSpellPopup) setActiveSpellPopup(null);
-          if (activeLinkPopup) {
-            clearLinkTimers();
-            hoveredLinkElRef.current = null;
-            setActiveLinkPopup(null);
-          }
         }}
         className={`w-full flex-1 rounded-2xl transition-colors duration-200 overflow-y-auto ${darkMode
             ? 'bg-[#0f0f0f] focus-within:bg-[#111111]'
@@ -781,12 +1006,14 @@ const TextEditor = ({
 
       <LinkPreviewTooltip
         linkData={activeLinkPopup}
-        anchorRect={activeLinkPopup?.anchorRect}
+        anchorEl={activeLinkPopup?.anchorEl}
+        containerEl={editorScrollRef.current}
         darkMode={darkMode}
         onUnlink={handleUnlinkFromTooltip}
         onClose={() => {
           clearLinkTimers();
           hoveredLinkElRef.current = null;
+          hoveredLinkHrefRef.current = null;
           setActiveLinkPopup(null);
         }}
         onTooltipEnter={() => {
@@ -796,6 +1023,7 @@ const TextEditor = ({
           }
         }}
         onTooltipLeave={scheduleHideHoverLink}
+        onFocusRestore={() => editor?.commands.focus()}
       />
 
       <SuggestionPopover

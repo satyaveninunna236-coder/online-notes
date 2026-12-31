@@ -89,13 +89,22 @@ export default function LinkPopoverControl({
         .insertContent(`${html} `)
         .run();
     } else if (isEmpty && isLinkActive) {
-      editor
-        .chain()
-        .focus()
-        .setTextSelection(selection)
-        .extendMarkRange('link')
-        .setLink({ href: safeHref })
-        .run();
+      const oldHref = editor.getAttributes('link').href || '';
+      editor.chain().setTextSelection(selection).extendMarkRange('link').run();
+      const { from: rangeFrom, to: rangeTo } = editor.state.selection;
+      const existingText = editor.state.doc.textBetween(rangeFrom, rangeTo, '').trim();
+      const normalize = (u) => (getSafeHref(u) || u.trim()).replace(/\/+$/, '').toLowerCase();
+      if (
+        existingText &&
+        oldHref &&
+        normalize(existingText) === normalize(oldHref) &&
+        normalize(oldHref) !== normalize(safeHref)
+      ) {
+        const html = buildLinkHtml(safeHref, linkText || safeHref);
+        editor.chain().focus().insertContentAt({ from: rangeFrom, to: rangeTo }, html).run();
+      } else {
+        editor.chain().focus().setTextSelection({ from: rangeFrom, to: rangeTo }).setLink({ href: safeHref }).run();
+      }
     } else {
       editor
         .chain()

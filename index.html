@@ -48,7 +48,7 @@
 
     <script>
       try {
-        if (localStorage.getItem('darkMode') === 'true') {
+        if (window.location.pathname.startsWith('/notes') && localStorage.getItem('darkMode') === 'true') {
           document.documentElement.classList.add('dark');
         }
       } catch (e) {}

@@ -9,6 +9,7 @@ import {
   Smartphone,
   ArrowRight,
   BookOpen,
+  ChevronDown,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import SeoHead from "../components/SeoHead";
@@ -157,18 +158,18 @@ function Home() {
         {/* Hero Section */}
         <section
           aria-labelledby="hero-heading"
-          className="flex flex-col-reverse md:flex-row items-center justify-center md:justify-between px-4 sm:px-6 md:px-12 py-12 sm:py-16 md:py-24 gap-12 md:gap-16 w-full max-w-7xl mx-auto"
+          className="flex flex-col md:flex-row items-center justify-center md:justify-between min-h-[calc(100svh-3.5rem)] sm:min-h-[calc(100svh-4rem)] md:min-h-0 px-4 sm:px-6 md:px-12 pt-6 pb-5 sm:pt-10 sm:pb-8 md:py-24 gap-6 md:gap-16 w-full max-w-7xl mx-auto"
         >
           {/* Left Content */}
-          <div className="max-w-xl text-center md:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 mb-7 text-xs font-semibold rounded-full border text-blue-700 bg-blue-50 border-blue-200 dark:text-blue-300 dark:bg-blue-900/30 dark:border-blue-700">
-              <span className="w-2 h-2 bg-blue-600 rounded-full animate-pulse" />
-              Version · 5.0 · Offline-First PWA
+          <div className="my-auto md:my-0 py-4 md:py-0 w-full max-w-xl text-center md:text-left min-w-0">
+            <div className="inline-flex items-center gap-2 px-3 py-1 sm:py-1.5 mb-4 sm:mb-6 md:mb-7 text-[11px] sm:text-xs font-semibold rounded-full border whitespace-nowrap max-w-full text-blue-700 bg-blue-50 border-blue-200 dark:text-blue-300 dark:bg-blue-900/30 dark:border-blue-700">
+              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-blue-600 rounded-full animate-pulse shrink-0" />
+              <span className="truncate">Version · 5.0 · Offline-First PWA</span>
             </div>
 
             <h1
               id="hero-heading"
-              className="text-4xl md:text-6xl font-extrabold leading-tight mb-6 tracking-tight text-gray-900 dark:text-white"
+              className="text-[1.875rem] leading-[1.16] sm:text-5xl md:text-6xl font-extrabold sm:leading-tight mb-3.5 sm:mb-5 md:mb-6 tracking-tight text-balance text-gray-900 dark:text-white"
             >
               Scribyx Notes
               <br />
@@ -177,30 +178,39 @@ function Home() {
               </span>
             </h1>
 
-            <p className="text-lg mb-8 leading-relaxed text-gray-600 dark:text-slate-300">
+            <p className="text-[0.95rem] sm:text-base md:text-lg mb-6 sm:mb-8 leading-relaxed max-w-md sm:max-w-lg md:max-w-xl mx-auto md:mx-0 text-gray-600 dark:text-slate-300">
               A fast, offline-first online notes workspace to write rich text,
               build tables, dictate by voice, search instantly, and lock private
               notes locally in your browser—with no sign-up required.
             </p>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start w-full gap-4">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center md:justify-start w-full max-w-sm sm:max-w-none mx-auto md:mx-0 gap-2.5 sm:gap-4">
               <Link
                 to="/notes"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-semibold shadow-md shadow-blue-700/30 hover:shadow-blue-700/50 transition-all transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3 sm:py-3.5 md:py-4 text-sm sm:text-base bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-semibold shadow-md shadow-blue-700/30 hover:shadow-blue-700/50 transition-all transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 <span>Start Writing Notes</span>
-                <ArrowRight size={18} aria-hidden="true" />
+                <ArrowRight size={17} aria-hidden="true" />
               </Link>
 
               <Link
                 to="/guide"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl font-semibold border border-gray-300 bg-white/80 hover:bg-white text-gray-800 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 sm:py-3.5 md:py-4 text-sm sm:text-base rounded-xl font-semibold border border-gray-300 bg-white/80 hover:bg-white text-gray-800 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
-                <BookOpen size={18} aria-hidden="true" />
+                <BookOpen size={17} aria-hidden="true" />
                 <span>Features &amp; Guide</span>
               </Link>
             </div>
           </div>
+
+          <a
+            href="#what-is-scribyx"
+            aria-label="Scroll down to learn more about Scribyx Notes"
+            className="md:hidden inline-flex flex-col items-center gap-0.5 pt-1 text-[11px] font-medium tracking-wide text-gray-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg px-3 py-1"
+          >
+            <span>Scroll to explore</span>
+            <ChevronDown size={15} aria-hidden="true" className="opacity-75" />
+          </a>
 
           {/* Right Showcase Card (Decorative visual preview) */}
           <div
@@ -275,16 +285,16 @@ function Home() {
         <section
           id="what-is-scribyx"
           aria-labelledby="what-is-heading"
-          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-10"
+          className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-6 sm:py-9 md:py-10"
         >
-          <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 backdrop-blur-sm p-6 sm:p-10 shadow-sm">
+          <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 backdrop-blur-sm p-5 sm:p-8 md:p-10 shadow-sm">
             <h2
               id="what-is-heading"
-              className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-4"
+              className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-2.5 sm:mb-4"
             >
               What is Scribyx Notes?
             </h2>
-            <p className="text-base sm:text-lg leading-relaxed text-gray-700 dark:text-slate-300 max-w-4xl">
+            <p className="text-sm sm:text-base md:text-lg leading-relaxed text-gray-700 dark:text-slate-300 max-w-4xl">
               <strong>Scribyx Notes</strong> is a free, browser-based rich text
               note-taking web application and Progressive Web App (PWA) designed
               for speed and local privacy. Built on TipTap, Dexie.js (IndexedDB),
@@ -301,33 +311,33 @@ function Home() {
         <section
           id="features"
           aria-labelledby="features-heading"
-          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-12"
+          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-7 sm:py-10 md:py-12"
         >
-          <div className="max-w-2xl mb-10">
+          <div className="max-w-2xl mb-6 sm:mb-10">
             <h2
               id="features-heading"
-              className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-3"
+              className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-2 sm:mb-3"
             >
               Core Capabilities for Focused Note-Taking
             </h2>
-            <p className="text-base text-gray-600 dark:text-slate-300">
+            <p className="text-sm sm:text-base text-gray-600 dark:text-slate-300">
               Everything inside the workspace runs cleanly across desktop,
               tablet, and mobile browsers.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5 md:gap-6">
             {FEATURES.map((feature) => {
               const Icon = feature.icon;
               return (
                 <article
                   key={feature.title}
-                  className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 p-6 shadow-xs flex flex-col gap-3"
+                  className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 p-4 sm:p-6 shadow-xs flex flex-col gap-2.5 sm:gap-3 min-w-0"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center justify-center">
-                    <Icon size={20} aria-hidden="true" />
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                    <Icon size={19} aria-hidden="true" />
                   </div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
                     {feature.title}
                   </h3>
                   <p className="text-sm leading-relaxed text-gray-600 dark:text-slate-300">
@@ -343,14 +353,14 @@ function Home() {
         <section
           id="how-it-works"
           aria-labelledby="how-heading"
-          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-12"
+          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-7 sm:py-10 md:py-12"
         >
-          <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 p-6 sm:p-10 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+          <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 p-5 sm:p-8 md:p-10 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-8">
               <div>
                 <h2
                   id="how-heading"
-                  className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-2"
+                  className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-1.5 sm:mb-2"
                 >
                   How does Scribyx Notes work?
                 </h2>
@@ -367,17 +377,17 @@ function Home() {
               </Link>
             </div>
 
-            <ol className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <ol className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 md:gap-6">
               {WORKFLOW_STEPS.map((item) => (
                 <li
                   key={item.step}
-                  className="flex gap-4 rounded-xl border border-gray-100 dark:border-white/10 bg-gray-50/70 dark:bg-white/[0.03] p-5"
+                  className="flex gap-3 sm:gap-4 rounded-xl border border-gray-100 dark:border-white/10 bg-gray-50/70 dark:bg-white/[0.03] p-4 sm:p-5 min-w-0"
                 >
-                  <span className="w-8 h-8 rounded-full bg-blue-700 text-white text-sm font-bold flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-blue-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center shrink-0">
                     {item.step}
                   </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-1">
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white mb-1">
                       {item.title}
                     </h3>
                     <p className="text-sm leading-relaxed text-gray-600 dark:text-slate-300">
@@ -394,16 +404,16 @@ function Home() {
         <section
           id="faq"
           aria-labelledby="faq-heading"
-          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-12 pb-20"
+          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 py-7 sm:py-10 md:py-12 pb-12 sm:pb-16 md:pb-20"
         >
-          <div className="max-w-3xl mb-8">
+          <div className="max-w-3xl mb-5 sm:mb-8">
             <h2
               id="faq-heading"
-              className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-3"
+              className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-2 sm:mb-3"
             >
               Frequently Asked Questions
             </h2>
-            <p className="text-base text-gray-600 dark:text-slate-300">
+            <p className="text-sm sm:text-base text-gray-600 dark:text-slate-300">
               Clear answers about offline storage, password locking, voice
               dictation, and PWA installation. For deeper details, see our{" "}
               <Link
@@ -416,13 +426,13 @@ function Home() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5 md:gap-6">
             {HOME_FAQS.map((faq) => (
               <article
                 key={faq.question}
-                className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 p-6 shadow-xs"
+                className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/70 p-4 sm:p-6 shadow-xs min-w-0"
               >
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white mb-1.5 sm:mb-2">
                   {faq.question}
                 </h3>
                 <p className="text-sm leading-relaxed text-gray-600 dark:text-slate-300">
@@ -432,13 +442,13 @@ function Home() {
             ))}
           </div>
 
-          <div className="mt-10 rounded-2xl bg-blue-700 dark:bg-blue-900/50 border border-blue-600/30 p-6 sm:p-8 text-white flex flex-col sm:flex-row items-center justify-between gap-6">
-            <div className="flex items-start gap-4">
-              <div className="p-3 rounded-xl bg-white/15 shrink-0">
-                <Smartphone size={24} aria-hidden="true" />
+          <div className="mt-7 sm:mt-10 rounded-2xl bg-blue-700 dark:bg-blue-900/50 border border-blue-600/30 p-5 sm:p-8 text-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 sm:gap-6">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-3 sm:gap-4 min-w-0">
+              <div className="p-2.5 sm:p-3 rounded-xl bg-white/15 shrink-0">
+                <Smartphone size={22} aria-hidden="true" />
               </div>
-              <div>
-                <h3 className="text-lg sm:text-xl font-bold mb-1">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-xl font-bold mb-1">
                   Ready to capture your next idea?
                 </h3>
                 <p className="text-sm text-blue-100">
@@ -449,7 +459,7 @@ function Home() {
             </div>
             <Link
               to="/notes"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-blue-800 hover:bg-blue-50 font-semibold text-sm transition-colors shrink-0"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-3.5 rounded-xl bg-white text-blue-800 hover:bg-blue-50 font-semibold text-sm transition-colors shrink-0"
             >
               <span>Open Scribyx Notes</span>
               <ArrowRight size={16} aria-hidden="true" />

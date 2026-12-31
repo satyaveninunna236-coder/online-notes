@@ -31,6 +31,32 @@ export function getSafeHref(rawHref = '') {
   }
 }
 
+export function isHttpUrl(rawHref = '') {
+  const safeHref = getSafeHref(rawHref);
+  if (!safeHref) return false;
+  try {
+    const parsed = new URL(safeHref);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function getDisplayUrl(rawHref = '') {
+  const safeHref = getSafeHref(rawHref);
+  if (!safeHref) return '';
+  try {
+    const parsed = new URL(safeHref);
+    if (parsed.protocol === 'mailto:' || parsed.protocol === 'tel:') {
+      return parsed.pathname || safeHref;
+    }
+    const cleanPath = parsed.pathname === '/' && !parsed.search ? '' : `${parsed.pathname}${parsed.search}`;
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return safeHref;
+  }
+}
+
 export function getFaviconMeta(rawHref = '') {
   const safeHref = getSafeHref(rawHref);
   if (!safeHref) {

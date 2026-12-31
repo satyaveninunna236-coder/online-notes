@@ -7,9 +7,28 @@ import { VitePWA } from "vite-plugin-pwa";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function linkPreviewDevPlugin() {
+  return {
+    name: "scribyx-link-preview-dev",
+    configureServer(server) {
+      server.middlewares.use("/api/link-preview", async (req, res) => {
+        try {
+          const mod = await server.ssrLoadModule("/api/link-preview.js");
+          await mod.default(req, res);
+        } catch {
+          res.statusCode = 500;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ error: "Preview handler unavailable" }));
+        }
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    linkPreviewDevPlugin(),
     react(),
     tailwindcss(),
     VitePWA({

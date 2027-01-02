@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Search, Sun, Moon, ChevronLeft, Pin } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { htmlToPlainText, splitNoteContent } from '@/lib/noteContent';
+import MarqueeNoteTitle from './MarqueeNoteTitle';
 
 const Sidebar = ({
   filteredNotes,
@@ -129,6 +130,7 @@ const Sidebar = ({
         absolute md:relative
         w-72 md:w-[280px]
         h-full
+        overflow-x-hidden
         ${darkMode ? 'bg-[#1a1a1a]' : 'bg-white'}
         transition-transform
         duration-300
@@ -255,7 +257,7 @@ const Sidebar = ({
 
       <div
         ref={listRef}
-        className={`flex-1 overflow-y-auto rounded-2xl relative
+        className={`flex-1 overflow-y-auto overflow-x-hidden rounded-2xl relative
           ${darkMode
             ? 'bg-[#111111] border border-gray-800'
             : 'bg-gray-50 border border-gray-200'
@@ -315,8 +317,8 @@ const Sidebar = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-2">
+                      <div className="flex items-center justify-between gap-2 mb-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
                           {isActive && (
                             <div
                               className={`w-2 h-2 rounded-full shrink-0 ${darkMode ? 'bg-blue-500' : 'bg-blue-600'
@@ -324,27 +326,32 @@ const Sidebar = ({
                             />
                           )}
                           {note.isPinned && (
-                            <Pin size={12} className={darkMode ? 'text-blue-400 fill-blue-400' : 'text-blue-500 fill-blue-500'} />
+                            <Pin
+                              size={12}
+                              aria-hidden="true"
+                              className={`shrink-0 ${darkMode ? 'text-blue-400 fill-blue-400' : 'text-blue-500 fill-blue-500'}`}
+                            />
                           )}
-                          <h2
-                            className={`font-medium text-sm truncate ${darkMode ? 'text-white' : 'text-gray-900'
+                          <MarqueeNoteTitle
+                            title={note.title}
+                            className={`font-medium text-sm ${darkMode ? 'text-white' : 'text-gray-900'
                               }`}
-                          >
-                            {note.title}
-                          </h2>
+                          />
                         </div>
-                        <button
-                          type="button"
-                          aria-label={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            togglePin(note.id);
-                          }}
-                          className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-colors p-1 rounded ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-white shadow-sm'}`}
-                          title={note.isPinned ? 'Unpin note' : 'Pin note'}
-                        >
-                          <Pin size={14} className={note.isPinned ? 'text-blue-500 fill-current' : (darkMode ? 'text-gray-400' : 'text-gray-500')} />
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={note.isPinned ? `Unpin ${note.title || 'note'}` : `Pin ${note.title || 'note'}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              togglePin(note.id);
+                            }}
+                            className={`shrink-0 opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity duration-150 p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-white shadow-sm'}`}
+                            title={note.isPinned ? 'Unpin note' : 'Pin note'}
+                          >
+                            <Pin size={14} className={note.isPinned ? 'text-blue-500 fill-current' : (darkMode ? 'text-gray-400' : 'text-gray-500')} />
+                          </button>
+                        </div>
                       </div>
                       <p
                         className={`text-xs truncate ${darkMode ? 'text-gray-500' : 'text-gray-500'
